@@ -1,0 +1,83 @@
+== R58 PATCHER — perbaikan video iPhone: lencana format + konversi WebM->MP4 ==
+Root: /opt/fcam-rebuilt (deteksi ROBUST via lokasi skrip (/opt/fcam-rebuilt/scripts/r58))
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 5 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 42 berkas ==
+[OK] GUARD lolos (42 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/videoeditor.ts -> BASIS R57 (d6365ad4dd5337e1) -> backup .r58 lalu timpa
+  src/screens/GalleryScreen.tsx -> BASIS R57 (71a751471e0f3478) -> backup .r58 lalu timpa
+  src/styles/app.css -> BASIS R57 (7db0e1f04a2b315c) -> backup .r58 lalu timpa
+  src/lib/settings.ts -> BASIS R57 (91a16e9b2ef98ac2) -> backup .r58 lalu timpa
+  tests/webm2mp4.test.ts -> belum ada (create) -> pasang
+
+Jeda 3 detik (R58_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] src/lib/videoeditor.ts -> .r58 (keep-first)
+  [PASANG] src/lib/videoeditor.ts (30174B, sha16 96b6641d32b23798) — MODIF — +videoFormatOf (lencana MP4/WebM dari mime/nama) + webmHint (petunjuk jujur dua keadaan) + convertVideoToMp4 (pipeline editor TANPA edit: identitas -> H.264+AAC+muxer MP4); editorVideoFilename/saveEditedVideo +suffix (_mp4 utk konversi)
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r58 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (175234B, sha16 23cdc49aac7951db) — MODIF — lencana WebM amber di kartu grid & baris tabel; di Detail: lencana MP4/WebM di kepala + catatan amber webm-note di bawah media + tombol Konversi (ikon file-video) di strip alat + panel konversi (perkiraan ukuran, progres, jujur soal durasi proses)
+  [BACKUP] src/styles/app.css -> .r58 (keep-first)
+  [PASANG] src/styles/app.css (71315B, sha16 c5e415e014227ee7) — MODIF — .vfmt lencana format (mp4 hijau / webm amber + varian on-kartu & tabel) + .webm-note catatan amber di bawah media Detail
+  [BACKUP] src/lib/settings.ts -> .r58 (keep-first)
+  [PASANG] src/lib/settings.ts (12015B, sha16 9ea39bddeb146f85) — MODIF — APP_VERSION 2.55 -> 2.56
+  [PASANG] tests/webm2mp4.test.ts (4730B, sha16 697fb483d8bfb248) — BARU — 15 uji helper murni R58: videoFormatOf (mime menang atas nama, fallback ekstensi, null jujur), webmHint (dua keadaan), editorVideoFilename suffix _mp4 + anti-tabrak, geometri identitas konversi + batas planVideoEdit
+
+== LANGKAH 4: vitest (165 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (165 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R58) ==
+[OK] bundel pasca-build byte-identik dgn referensi R58 — deterministik terbukti.
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-CE-MQqFH.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.56
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R58 ==
+Terpasang : 5 file
+Skip      : 0 file (sudah versi R58)
+STATUS: SUKSES — R58 klien terpasang & terdeploy.
+
+Uji manual R58 (HP + laptop — fokus video iPhone):
+  1. LENCANA: video WebM kini berlencana amber "WebM" di kartu galeri,
+     baris tabel, dan Detail (di samping nama file). Video MP4 berlencana
+     hijau "MP4" di Detail; kartu galeri tetap bersih (hanya WebM ditandai).
+  2. CATATAN WebM: buka Detail video WebM — muncul catatan amber di bawah
+     media: tidak bisa diputar di iPhone/iPad + arah solusinya.
+  3. KONVERSI (Android/PC Chrome-Edge saja): ikon file-video di strip alat
+     Detail video WebM -> panel Konversi ke MP4 -> perkiraan ukuran ->
+     jalankan (layar tetap menyala, progres %) -> salinan baru berakhiran
+     _mp4.mp4 muncul di galeri + ikut antre unggah. Asli tetap utuh.
+  4. IPHONE: buka Detail video WebM — TIDAK ada tombol konversi; catatan
+     mengarahkan konversi di Android/PC. Video MP4 (rekaman baru) putar
+     normal di iPhone.
+  5. REKAM BARU: rekam video di iPhone -> hasil MP4 (bukan WebM) — rekam
+     di Android lama bisa WebM (fallback) tapi kini ada lencana + jalur
+     konversi.
+  6. Regresi: Sunting video R57, Potong video, Editor foto, antre unggah,
+     Ruang Kendali + Mode Remote.
+
+Selesai: 2026-10-29T00:35:17.811Z (exit 0)

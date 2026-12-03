@@ -1,0 +1,67 @@
+== R72 PATCHER — FONDASI HYBRID NATIVE (3 berkas baru + settings 2.69->2.70) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 4 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 54 berkas ==
+[OK] GUARD lolos (54 berkas basis utuh — worker + klien + hasil R70 + 6 hasil R71 tak tersentuh R72)
+
+== GERBANG 2c: syarat basis = pasca-R71 (v2.69) ==
+  settings.ts sha16 8be1715bf7531676 -> v2.69 pasca-R71 (dual pane luas) — BASIS YANG BENAR utk R72
+
+== GERBANG 2b: precheck per berkas (basis v2.69 / re-run v2.70) ==
+  src/lib/native.ts -> HILANG (memang baru — wajar) -> pasang baru
+  capacitor.config.ts -> HILANG (memang baru — wajar) -> pasang baru
+  tests/native.test.ts -> HILANG (memang baru — wajar) -> pasang baru
+  src/lib/settings.ts -> BASIS v2.69 pasca-R71 (dual pane luas — settings R71) (8be1715bf7531676) -> backup .r72 lalu timpa
+
+Jeda 3 detik (R72_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [PASANG] src/lib/native.ts (1257B, sha16 3575b85cbd9f863b) — BARU R72 — isNativeApp(): deteksi APK Capacitor via globalThis.Capacitor (suntikan runtime, ada HANYA di dalam APK; browser/PWA selalu false); globalThis dipilih supaya identik di browser (globalThis===window) & bisa diuji vitest node; nol dependensi; R72 belum memanggilnya siapa pun
+  [PASANG] capacitor.config.ts (1218B, sha16 6a49a68fcb7fba54) — BARU R72 — data polos utk npx cap (R73, server-build): appId id.lazismu.sekolahlens, appName 'Sekolah Lens', webDir dist (hasil npm run build dibundel ke APK — offline R70 tetap jalan), androidScheme https (secure context utk kamera getUserMedia); tak diimpor siapa pun, tsc tak memeriksa (include src+shared)
+  [PASANG] tests/native.test.ts (1444B, sha16 73155c2add4fb67c) — BARU R72 — 4 uji: browser=false, APK (Capacitor suntik)=true, objek palsu tanpa isNativePlatform=false, isNativePlatform balik bukan true=false
+  [BACKUP] src/lib/settings.ts -> .r72 (keep-first)
+  [PASANG] src/lib/settings.ts (16951B, sha16 7b0b7bd9348ff21c) — MODIF R72 — APP_VERSION 2.69 -> 2.70 + catatan R72 (fondasi hybrid native)
+
+== LANGKAH 4: vitest (347 uji — 343 R71 + 4 native baru, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (347 uji — 343 R71 + 4 native baru, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-wzrYX8wj.js (bundel baru) (status 200)
+  [OK] GET /sw.js (harus v17) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+[OK] asap 9 titik lolos
+
+== RINGKASAN R72 ==
+Terpasang : 4 file
+Skip      : 0 file (sudah versi R72)
+STATUS: SUKSES — R72 fondasi hybrid terpasang & terdeploy.
+
+PENTING PASCA-PASANG: PWA tidak berubah sama sekali (R72 hanya fondasi utk R73).
+Regresi cepat (opsional, 2 menit): buka aplikasi online 1x (SW v17 menyegarkan shell), lalu cek: (1) semuanya seperti biasa — kamera, galeri, dual pane R71 tetap; (2) nomor versi di info sistem kini 2.70
+
+Uji manual: TIDAK ada uji khusus R72 (perilaku PWA nol berubah). Setelah ini, R73 lanjut di server-build: JDK 17 + Android SDK + npx cap add android -> APK debug #1 (dijalankan di sana, bukan di VPS 2GB).
+
+Rollback: cp src/lib/settings.ts.r72 src/lib/settings.ts; rm capacitor.config.ts src/lib/native.ts tests/native.test.ts; npm run build && npx wrangler deploy.
+
+Selesai: 2026-10-31T09:54:47.510Z (exit 0)

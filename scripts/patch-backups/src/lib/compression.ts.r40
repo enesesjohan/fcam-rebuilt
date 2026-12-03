@@ -1,0 +1,152 @@
+import { pickRecorderMime, mimeBase } from '../camera/recorder';
+
+/** Tingkat kompresi media workspace — diatur admin, dijalankan PERANGKAT staf (bukan server). */
+export type CompressionTier = 'original' | 'low' | 'medium' | 'high' | 'extreme';
+export const COMPRESSION_TIERS: CompressionTier[] = ['original', 'low', 'medium', 'high', 'extreme'];
+export const isCompressionTier = (v: unknown): v is CompressionTier =>
+  typeof v === 'string' && (COMPRESSION_TIERS as string[]).includes(v);
+
+export interface TierInfo { value: CompressionTier; label: string; desc: string }
+export const TIER_INFO: TierInfo[] = [
+  { value: 'original', label: 'Asli — berkas besar', desc: 'Tanpa kompresi. Foto ±3–6 MB, video ±30 MB/menit. Kuota cepat penuh.' },
+  { value: 'low', label: 'Kompresi rendah — kualitas tinggi', desc: 'Foto ±1–2 MB. Cocok untuk arsip yang mungkin dicetak.' },
+  { value: 'medium', label: 'Kompresi sedang — kualitas standar (bawaan)', desc: 'Foto ±300–800 KB. Seimbang untuk dokumentasi harian.' },
+  { value: 'high', label: 'Kompresi tinggi — kualitas standar', desc: 'Foto ±150–300 KB. Hemat kuota, tetap jelas di layar.' },
+  { value: 'extreme', label: 'Kompresi ekstrem — kualitas rendah', desc: 'Foto ±60–200 KB. Untuk kebutuhan banyak-dan-cepat saja.' },
+];
+
+export interface TierSpec { jpegQ: number; maxDim: number | null; videoBps: number }
+const SPECS: Record<CompressionTier, TierSpec> = {
+  original: { jpegQ: 0.95, maxDim: null, videoBps: 4_000_000 },
+  low:      { jpegQ: 0.85, maxDim: null, videoBps: 2_500_000 },
+  medium:   { jpegQ: 0.75, maxDim: 2560, videoBps: 1_500_000 },
+  high:     { jpegQ: 0.62, maxDim: 1920, videoBps: 800_000 },
+  extreme:  { jpegQ: 0.45, maxDim: 1280, videoBps: 350_000 },
+};
+export const specFor = (t: CompressionTier): TierSpec => SPECS[t];
+
+let currentTier: CompressionTier = 'medium';
+export function setWorkspaceCompression(t: unknown) { currentTier = isCompressionTier(t) ? t : 'medium'; }
+export function getWorkspaceCompression(): CompressionTier { return currentTier; }
+export const tierSpec = (): TierSpec => SPECS[currentTier];
+
+/** Rencana ubah ukuran (murni — ada unit test): tak pernah memperbesar; tak mengubah bila di bawah batas. */
+export function planImageResize(w: number, h: number, maxDim: number | null): { w: number; h: number } {
+  if (!maxDim || Math.max(w, h) <= maxDim) return { w, h };
+  const s = maxDim / Math.max(w, h);
+  return { w: Math.round(w * s), h: Math.round(h * s) };
+}
+
+/** Kompres FOTO di perangkat: decode → (perkecil) → encode JPEG sesuai tingkat.
+ *  Bonus: hasil lewat canvas = EXIF/GPS hilang (kebijakan privasi). PNG diberi latar putih. */
+export async function compressImage(blob: Blob): Promise<Blob> {
+  const spec = tierSpec();
+  const bmp = await createImageBitmap(blob);
+  const { w, h } = planImageResize(bmp.width, bmp.height, spec.maxDim);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d')!;
+  if (blob.type === 'image/png') { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); } // JPEG tanpa transparan
+  ctx.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  const out = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', spec.jpegQ));
+  if (!out) return blob; // gagal encode → kembalikan asli (jujur, tidak diam-diam)
+  return out.size < blob.size ? out : blob; // tak pernah memperbesar berkas
+}
+
+/** Kompres VIDEO di perangkat: putar → gambar ulang ke canvas → rekam ulang dengan bitrate tingkat.
+ *  Waktu proses ≈ DURASI VIDEO (layar harus menyala). Audio ikut bila kebijakan browser mengizinkan. */
+export async function compressVideo(file: Blob, onProgress: (pct: number) => void): Promise<{ blob: Blob; audioKept: boolean }> {
+  const spec = tierSpec();
+  const url = URL.createObjectURL(file);
+  let audioKept = true;
+  try {
+    const video = document.createElement('video');
+    video.src = url; video.playsInline = true; video.preload = 'auto';
+    await new Promise<void>((res, rej) => {
+      const to = setTimeout(() => rej(new Error('Video terlalu lama dibaca')), 30_000);
+      video.onloadeddata = () => { clearTimeout(to); res(); };
+      video.onerror = () => { clearTimeout(to); rej(new Error('Video tidak dapat dibaca browser ini')); };
+    });
+    if (!video.videoWidth || !video.videoHeight) throw new Error('Dimensi video tidak terbaca.');
+    const { w, h } = planImageResize(video.videoWidth, video.videoHeight, spec.maxDim);
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    const cstream = canvas.captureStream(30);
+    const tracks: MediaStreamTrack[] = [...cstream.getVideoTracks()];
+    let actx: AudioContext | null = null;
+    try {
+      const AC = (window.AudioContext || (window as any).webkitAudioContext);
+      if (AC) {
+        actx = new AC();
+        const src = actx.createMediaElementSource(video);
+        const dest = actx.createMediaStreamDestination();
+        src.connect(dest);
+        tracks.push(...dest.stream.getAudioTracks());
+      }
+    } catch { actx = null; }
+    const mime = pickRecorderMime((m) => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } });
+    if (!mime) throw new Error('Browser ini tidak mendukung pengodean video.');
+    const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: spec.videoBps, audioBitsPerSecond: 96_000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    const stopped = new Promise<Blob>((res) => {
+      rec.onstop = () => res(new Blob(chunks, { type: mimeBase(rec.mimeType || mime) }));
+    });
+    let finished = false;
+    const finish = () => { if (finished) return; finished = true; try { rec.stop(); } catch { /* */ } };
+    video.onended = finish;
+    rec.start(1000);
+    try {
+      await video.play();
+    } catch {
+      // Kebijakan autoplay menolak suara → ulangi tanpa suara (audio hilang — dilaporkan jujur).
+      audioKept = false;
+      video.muted = true;
+      try { actx?.close(); } catch { /* */ }
+      await video.play();
+    }
+    const dur = Number.isFinite(video.duration) ? video.duration : 0;
+    const loop = () => {
+      if (finished) return;
+      ctx.drawImage(video, 0, 0, w, h);
+      if (dur > 0) onProgress(Math.min(99, Math.round((video.currentTime / dur) * 100)));
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+    const out = await stopped;
+    onProgress(100);
+    if (!out.size) throw new Error('Hasil kompresi kosong.');
+    return { blob: out, audioKept };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Poster (frame pertama) sebuah video — untuk thumbnail. */
+export async function firstFrameBlob(video: Blob): Promise<Blob | null> {
+  const url = URL.createObjectURL(video);
+  try {
+    const v = document.createElement('video');
+    v.src = url; v.muted = true; v.playsInline = true; v.preload = 'auto';
+    const loaded = await new Promise<boolean>((res) => {
+      const to = setTimeout(() => res(false), 15_000);
+      v.onloadeddata = () => { clearTimeout(to); res(true); };
+      v.onerror = () => { clearTimeout(to); res(false); };
+    });
+    if (!loaded || !v.videoWidth) return null;
+    try {
+      v.currentTime = 0.1;
+      await new Promise((r) => {
+        const fin = () => { v.removeEventListener('seeked', fin); r(null); };
+        v.addEventListener('seeked', fin);
+        setTimeout(fin, 1500);
+      });
+    } catch { /* pakai frame apa adanya */ }
+    const c = document.createElement('canvas');
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d')!.drawImage(v, 0, 0);
+    return await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.85));
+  } finally { URL.revokeObjectURL(url); }
+}

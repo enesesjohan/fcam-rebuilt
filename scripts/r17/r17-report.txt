@@ -1,0 +1,86 @@
+========================================================================
+R17 - ALBUM BERBAGI - PATCHER OTOMATIS v2 (2026-10-18T06:51:15.024Z)
+Akar proyek : /opt/fcam-rebuilt
+========================================================================
+[1] Membaca tata letak proyek...
+  config wrangler: wrangler.jsonc (JSON)
+  entry worker  : worker/src/index.ts (fetch+scheduled)
+  folder src    : worker/src
+  migrasi       : worker/migrations (7 berkas)
+  D1            : binding=DB db=sekolah-lens-v2
+  R2            : binding=PHOTOS (fallback emerg)
+  tsconfig worker: worker/tsconfig.json
+[2] Membaca skema dari berkas migrasi...
+  Tabel terdeteksi: accounts, sessions, children, activities, photos, upload_reservations, login_attempts, audit_events, photo_changes, admins, admin_sessions, projects, shutter_commands, branding, share_albums, share_items
+  tabel foto      : photos -> id=id ws=account_id file=filename taken=captured_at status=- deleted=-
+  tabel sesi      : sessions -> token=- tokenHash=- expires=expires_at ws=account_id user=account_id role=-
+  tabel pengguna  : accounts -> id=id ws=-
+  tabel workspace : accounts -> kolom nama=name
+[3] Memeriksa kode worker (cookie sesi, pepper, modul media, konflik rute)...
+  kandidat nama cookie sesi: medium, sl_admin, sl_session, focas_session, session, focas_token
+  env pepper/hmac : PIN_PEPPER   (env lain: PIN_PEPPER, BOOTSTRAP_PIN, PHOTOS, ALLOWED_HOSTS, ASSETS, MEDIA_TOKEN, MEDIA_SERVER, MEDIA_BASE_URL)
+  sesi berbasis hash: sessions.id = sha256hex(token)  (terdeteksi dari auth.ts)
+  modul media     : ./mediastore -> mediaGet(env, key, req, extra, string>)
+  kolom kunci media: filename (fallback emerg: terdeteksi)
+  prefiks API     : /api/share   prefiks halaman: /s
+  public/sw.js    : menangani navigasi (dipantau)
+  src/lib/api.ts  : tanpa Authorization, memakai credentials (cookie)
+[4] Pemeriksaan gerbang (semua wajib lolos sebelum memasang apa pun)...
+  OK   tabel foto + kolom id/ruang-kerja/nama berkas (photos: id=id, ws=account_id)
+  OK   tabel sesi + kolom token/hash + kolom kedaluwarsa (sessions)
+  OK   resolusi ruang-kerja staf (langsung / lewat tabel pengguna)
+  OK   nama kandidat cookie sesi
+  OK   env pepper untuk HMAC token PIN
+  OK   cara mengambil byte media (modul GetSmart / fetch mentah)
+  OK   binding & nama database D1
+  OK   berkas tahap share.ts.txt + sharepages.ts.txt ada
+[5] Uji dasar proyek (sebelum perubahan)...
+  npm run build ...
+$ npm run build
+$ CI=true npm test
+$ npx tsc --noEmit   [cwd: ]
+$ npx tsc --noEmit -p "worker/tsconfig.json"
+  dasar: build=OK test=OK tsc-config=OK tsc-worker=OK
+[6] Memasang berkas R17...
+  tulis worker/src/share.ts
+  tulis worker/src/sharepages.ts
+  tulis worker/src/main.ts  (membungkus ./index)
+  migrasi: worker/migrations/0007_r17_share_albums.sql
+  wrangler.jsonc: main="worker/src/main.ts"  run_worker_first=["/api/*","/s/*"]
+[7] Uji setelah dipasang...
+$ npm run build
+$ CI=true npm test
+$ npx tsc --noEmit   [cwd: ]
+$ npx tsc --noEmit -p "worker/tsconfig.json"
+  semua uji lolos
+[8] Terapkan migrasi D1 remote...
+$ npx wrangler d1 migrations apply sekolah-lens-v2 --remote   [cwd: ]
+[9] Deploy worker...
+$ npx wrangler deploy   [cwd: ]
+[10] Uji asap...
+  OK   halaman staf  https://focas.alfurqon.or.id/s -> 200
+  OK   ping API      https://focas.alfurqon.or.id/api/share/ping -> 200
+  OK   list tanpa login (harus 401) -> 401
+  OK   album palsu (harus 404) -> 404
+  OK   aplikasi utama masih hidup -> 200
+========================================================================
+SELESAI. R17 Album Berbagi terpasang.
+  Halaman staf : https://focas.alfurqon.or.id/s   (login staf dulu di aplikasi, bookmark di HP)
+  Contoh publik: https://focas.alfurqon.or.id/s/<kode-album>
+  Aturan durasi: 1 menit s.d. 30 hari, ATAU tanpa batas + PIN 6 digit (wajib).
+  Catatan PIN   : mode PIN butuh env PIN_PEPPER terisi di worker (sama seperti PIN akun).
+========================================================================
+ROLLBACK (jalankan bila ingin membatalkan R17):
+  cp /opt/fcam-rebuilt/wrangler.jsonc.r17bak /opt/fcam-rebuilt/wrangler.jsonc
+  rm -f /opt/fcam-rebuilt/worker/src/share.ts /opt/fcam-rebuilt/worker/src/sharepages.ts /opt/fcam-rebuilt/worker/src/main.ts
+  rm -f /opt/fcam-rebuilt/worker/migrations/0007_r17_share_albums.sql
+  cd /opt/fcam-rebuilt && npx wrangler deploy
+  cd /opt/fcam-rebuilt && npx wrangler d1 execute sekolah-lens-v2 --remote --command "DROP TABLE IF EXISTS share_items; DROP TABLE IF EXISTS share_albums;"
+========================================================================
+CHECKLIST UJI MANUAL (setelah deploy):
+  1. Aplikasi galeri -> ikon QR di Bar -> pesan merah "belum terpasang" HARUS HILANG
+  2. Pilih foto berstatus Cloud -> Album... -> buat album 1 jam -> QR + tautan muncul
+  3. Buka tautan di tab penyamaran / HP lain -> foto tampil + hitung mundur + unduh
+  4. Buat album "Tanpa batas" -> wajib PIN -> coba PIN salah 8x (terkunci 15 menit) -> PIN benar
+  5. Cabut album -> tautan berubah jadi "tidak tersedia"
+  6. Pastikan aplikasi utama tetap normal (login, galeri, ambil foto, unggah)

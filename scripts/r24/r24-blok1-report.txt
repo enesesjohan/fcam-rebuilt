@@ -1,0 +1,235 @@
+== R24 BLOK 1: hosting model cutout - sisi worker + unggah R2 ==
+== gerbang worker: ping r17.x + R22 (folder) + R23 (salin) ==
+worker hidup OK ({"ok":true,"r17":"r17.3"})
+dasar R22 OK (rute folder hidup + terlindungi)
+dasar R23 OK (rute salin hidup + terlindungi)
+== kondisi berkas worker (info sha; pemeriksaan ketat oleh patcher) ==
+worker/src/index.ts : 9a403a1548c9ebf6e5021af7d3381951d0e1d29c337fc34876d82119ee97bee8
+worker/src/photocopy.ts : 13141a06258904417ad8c83f97fd4e695386ab1b7de4f34d02771d148f507e71
+worker/src/models.ts belum ada (normal sebelum R24)
+wrangler.jsonc : e8a34548e0b6a4072032e838098456849c5cb10ea59163911236928eda719a5f
+wrangler: 4.86.0
+== pratinjau lingkungan klien (untuk perancangan blok 2; baca-saja) ==
+-- node/npm: v22.23.3 / 10.9.9
+-- package.json:
+   {
+     "name": "sekolah-lens-v2",
+     "private": true,
+     "version": "2.0.0",
+     "type": "module",
+     "scripts": {
+       "icons": "node scripts/make-icons.mjs",
+       "build": "node scripts/make-icons.mjs && tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && vite build",
+       "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
+       "db:migrate": "wrangler d1 migrations apply sekolah-lens-v2 --local",
+       "start": "npm run db:migrate && wrangler dev --port 8099 --ip 0.0.0.0",
+       "test": "vitest run",
+       "deploy": "npm run build && wrangler deploy"
+     },
+     "dependencies": {
+       "idb": "^8.0.0",
+       "lucide-react": "^0.460.0",
+       "react": "^18.3.1",
+       "react-dom": "^18.3.1"
+     },
+     "devDependencies": {
+       "@cloudflare/workers-types": "^4.20250109.0",
+       "@types/react": "^18.3.12",
+       "@types/react-dom": "^18.3.1",
+       "@vitejs/plugin-react": "^4.3.4",
+       "typescript": "^5.6.3",
+       "vite": "^6.0.0",
+       "vitest": "^2.1.8",
+       "wrangler": "4.86.0"
+     }
+   }
+-- vite.config.ts:
+   import { defineConfig } from 'vite';
+   import react from '@vitejs/plugin-react';
+   
+   export default defineConfig({
+     plugins: [react()],
+     build: {
+       outDir: 'dist', sourcemap: false, target: 'es2022',
+       rollupOptions: { input: { main: 'index.html', admin: 'admin.html' } },
+     },
+     server: { port: 5174, proxy: { '/api': 'http://localhost:8099' } },
+   });
+-- tsconfig.json:
+   {
+     "compilerOptions": {
+       "target": "ES2022",
+       "lib": ["ES2022", "DOM", "DOM.Iterable"],
+       "module": "ESNext",
+       "moduleResolution": "Bundler",
+       "jsx": "react-jsx",
+       "strict": true,
+       "noEmit": true,
+       "skipLibCheck": true,
+       "isolatedModules": true,
+       "types": ["vite/client"]
+     },
+     "include": ["src", "shared"]
+   }
+-- index.html:
+   <!doctype html>
+   <html lang="id" data-theme="dark">
+   <head>
+     <meta charset="UTF-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+     <meta name="theme-color" content="#000000" />
+     <meta name="color-scheme" content="dark light" />
+     <meta name="mobile-web-app-capable" content="yes" />
+     <meta name="apple-mobile-web-app-title" content="Sekolah Lens" />
+     <link rel="manifest" href="/api/branding/manifest" />
+     <link rel="icon" href="/api/branding/icon" />
+     <link rel="apple-touch-icon" href="/api/branding/icon" />
+     <title>Sekolah Lens</title>
+     <script>
+       // Terapkan tema sebelum render agar tidak berkedip (hanya preferensi tampilan, bukan data penting).
+       try {
+         var s = JSON.parse(localStorage.getItem('sl.settings') || '{}');
+         var t = s.theme || 'dark';
+         if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+         document.documentElement.dataset.theme = t;
+       } catch (e) {}
+     </script>
+   </head>
+   <body>
+     <div id="root"></div>
+     <script type="module" src="/src/main.tsx"></script>
+   </body>
+   </html>
+-- modul vite: 6.4.4
+-- modul typescript: 5.9.3
+-- modul react: 18.3.1
+-- modul react-dom: 18.3.1
+-- modul lucide-react: 0.460.0
+-- modul idb: 8.0.4
+-- modul onnxruntime-web: -
+-- isi src/lib:
+   albums.ts
+   albums.ts.r20klien
+   albums.ts.r21klien
+   api.ts
+   api.ts.r20klien
+   api.ts.r22k
+   api.ts.r23k
+   audiostudio.ts
+   audiostudio.ts.r21klien
+   blobstore.ts
+   branding.ts
+   bulk.ts
+   compression.ts
+   copyclip.ts
+   db.ts
+   deviceinfo.ts
+   folders.ts
+   frameName.ts
+   hooks.ts
+   merge.ts
+   merge.ts.r20bak
+   merge.ts.r22k
+   moments.ts
+   photos.ts
+   photos.ts.r20klien
+   photos.ts.r21klien
+   qr.ts
+   search.ts
+   seq.ts
+   settings.ts
+   settings.ts.r20klien
+   settings.ts.r21klien
+   settings.ts.r22k
+   settings.ts.r23k
+   share.ts
+   sync.ts
+   sync.ts.r20bak
+   toast.ts
+   types.ts
+   types.ts.r20klien
+   types.ts.r22k
+   videostudio.ts
+   zip.ts
+-- isi public:
+   icons
+   manifest.webmanifest
+   sw.js
+== unduh payload (2 berkas R24 terkompres) ==
+coba mirror: https://paste.rs/JsS0X
+unduh OK dari: https://paste.rs/JsS0X
+== gerbang sha payload ==
+sha payload: a7ba95576cb1b3aba60ca6ee45e35f57c71dd1bdb2c514c570ee51b0c6d3445d
+sha payload OK
+== ekstrak + gerbang isi ==
+payload scripts/r24/r24_patch.mjs: sha OK
+payload scripts/r24/models-r24.ts: sha OK
+== pasang 2 side file ke scripts/r24/ (payload = sumber kebenaran) ==
+pasang: scripts/r24/r24_patch.mjs OK
+pasang: scripts/r24/models-r24.ts OK
+== jalankan patcher R24 (unduh model -> berkas -> build -> deploy -> R2 -> asap) ==
+========================================================================
+R24 PATCHER - Hosting model cutout (sisi worker) + unggah R2
+========================================================================
+  ROOT          : /opt/fcam-rebuilt
+  side models   : c3de35fc
+  index.ts      : 9a403a15
+  photocopy.ts  : 13141a06
+========================================================================
+[1] GERBANG PRA-STATE
+  worker/src/index.ts : basis
+  worker/src/models.ts : basis
+Pra-state LOLOS (index basis / models basis / photocopy R23 OK)
+========================================================================
+[2] UNDUH MODEL
+  disk bebas: 214097 MB
+  modnet-q8.onnx: percobaan unduh 1...
+  modnet-q8.onnx OK: 6632188 byte, sha 92e49898
+  birefnet-1024-fp16.onnx: percobaan unduh 1...
+  birefnet-1024-fp16.onnx OK: 114834127 byte, sha 40598960
+========================================================================
+[3] PATCH (R24 tidak butuh migrasi D1 - hanya rute baca-saja)
+  worker/src/models.ts -> R24  (cadangan .r24bak, hash pasca c3de35fc)
+  worker/src/index.ts -> R24  (cadangan .r24bak, hash pasca d9075cbd)
+  index.ts pasca-tambal: hash OK (d9075cbd)
+  berubah run ini: worker/src/models.ts, worker/src/index.ts
+========================================================================
+[4] BUILD
+  npm run build OK (log r24-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r24-deploy.log)
+========================================================================
+[6] UNGGAH MODEL KE R2
+  bucket R2: sekolah-lens-v2-photos
+  modnet-q8.onnx: belum ada di rute - unggah via wrangler...
+  modnet-q8.onnx: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  modnet-q8.onnx: terunggah & terverifikasi lewat rute (Range 1 MB sha OK)
+  birefnet-1024-fp16.onnx: belum ada di rute - unggah via wrangler...
+  birefnet-1024-fp16.onnx: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  birefnet-1024-fp16.onnx: terunggah & terverifikasi lewat rute (Range 1 MB sha OK)
+========================================================================
+[7] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                          -> 200  OK
+  GET  /api/share/ping            -> OK (r17.3)
+  POST /api/uploads/reserve        -> 403  OK (terlindungi)
+  GET  /api/folders               -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy           -> 403  OK (regresi R23 aman)
+  GET  /api/models/modnet-q8.onnx -> OK (penuh 6632188 byte, sha 92e49898)
+  GET  /api/models/birefnet...Range-> OK (1 MB prefix sha b0f308aa)
+  GET  /api/models/tidak-ada.onnx -> 404  OK (daftar putih)
+========================================================================
+[8] VERDICT
+  hash models.ts  : c3de35fc65eaa3a5a7259b900ace939f564a3f02c543046ad7e21fa16016f000
+  hash index.ts   : d9075cbd52dca94fbca044473ac9ecc9eedf68faad45a77d1e9e6bac0b824f6b
+  pra-state : index basis / models basis
+  r2        : modnet-q8.onnx=OK, birefnet-1024-fp16.onnx=OK
+  asap      : semua OK
+VERDICT: SUKSES - R24 WORKER (HOSTING MODEL) TERPASANG & TERDEPLOY
+Lanjut: blok 2 klien R24 (UI potong latar: MODNet HP + pilihan BiRefNet laptop).
+Laporan: /opt/fcam-rebuilt/scripts/r24/r24-patch-report.txt
+patcher exit: 0
+VERDICT BLOK 1: SELESAI - worker R24 (hosting model cutout) terpasang & terdeploy.
+Kirim ke saya: r24-blok1-report.txt dan r24-patch-report.txt.
+AKHIR BLOK-R24-1 - blok utuh sampai baris terakhir

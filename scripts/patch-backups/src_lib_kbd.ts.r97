@@ -1,0 +1,741 @@
+// R62: KEYBOARD DALAM APLIKASI — QWERTY + angka + simbol dasar.
+// Masalah (permintaan user, fitur 5/5): keyboard bawaan Android menyusutkan
+// viewport saat muncul -> seluruh UI bergeser/loncat saat mengetik — terasa
+// "web", bukan aplikasi terpasang.
+// Solusi: inputmode="none" pada semua kolom isian (keyboard OS TIDAK muncul)
+// + papan tombol sendiri yang MELAYANG DI ATAS layar (position:fixed, z 90)
+// -> viewport NOL perubahan; UI diam sempurna selama mengetik.
+//
+// KEPUTUSAN DESAIN (analisa batch 6a/6b, disetujui):
+//  - Hanya perangkat sentuh (pointer: coarse = HP/tablet). PC/laptop tetap
+//    memakai keyboard fisik — nol perubahan di desktop; ketikan keyboard
+//    fisik/bluetooth di HP tetap jalan (inputmode=none tak memblokirnya).
+//  - Dua papan: TEKS (QWERTY huruf + 123 angka + #+= simbol dasar + shift
+//    sekali/kunci-kaps) dan PIN (papan angka besar utk kolom PIN/kuota).
+//  - Pemasangan TERPUSAT di main.tsx — TANPA menyentuh layar mana pun:
+//    sapuan DOM + MutationObserver menandai semua input/textarea
+//    inputmode="none" (aslinya disimpan di data-kbd-om). Fokus masuk kolom
+//    -> papan muncul; fokus pindah/keluar -> papan sembunyi.
+//  - Nilai TETAP di elemen asli (bukan state ganda): tiap ketukan menulis
+//    lewat setter ASLI prototype .value lalu event 'input' menggelembung ->
+//    React onChange tetap menyala (pola "native setter" utk controlled
+//    input); caret diletakkan di posisi sisipan.
+//  - ↵ = Enter (dialog OK / tambah anak / buat proyek tetap jalan lewat
+//    keydown sintetis; textarea = baris baru). "Selesai" = tutup papan +
+//    lepas fokus. ⌫ ditahan = hapus berulang.
+//  - Batas maxLength & sifat numerik kolom PIN (saring [0-9.]) dipatuhi
+//    seperti ketikan biasa; autoCapitalize="characters" (kode workspace)
+//    -> papan mulai terkunci huruf besar.
+//  - Admin (admin.html) TIDAK dipasangi sengaja (PC-first) — bisa ditambah
+//    kemudian bila diminta.
+// Arbitrase gesture R61: tombol papan memakai touch-action:manipulation +
+// preventDefault pointerdown -> tidak bentrok dgn larangan pinch halaman.
+//
+// ============================ R96: KEYBOARD NYAMAN ============================
+// Permintaan staf lapangan 2026-11-24:
+//  (1) SETELAN TINGGI + MELAYANG: papan (TEKS maupun ANGKA/PIN) kini punya
+//      bilah pegangan di atasnya — tombol ⚙ membuka panel kecil pengaturan
+//      (slider tinggi 18..44% tinggi layar + tombol Melayang: Ya/Tidak);
+//      saat melayang, bilah pegangan bisa DISERET untuk memindahkan papan.
+//      Semua tersimpan per perangkat (localStorage 'sl.kbd').
+//  (2) MUNCUL LEBIH CEPAT + KEYBOARD ANDROID DIMATIKAN TOTAL: netralkan kini
+//      berjalan sejak POINTERDOWN (sebelum fokus dihasilkan — keyboard OS
+//      tak sempat muncul), papan ditampilkan SEKARANG di pointerdown (tak
+//      menunggu pointerup->fokus), dan kolom autoFocus yang terlanjur fokus
+//      dgn inputmode asli di-blur lalu difokuskan ulang supaya keyboard
+//      Android yang keburu muncul menutup. Hasil: satu keyboard saja —
+//      papan Ocami.
+//  (3) Slider tinggi di panel pengaturan TIDAK diblokir preventDefault
+//      papan; fokus yang masuk ke elemen DI DALAM papan tidak menutup papan.
+
+// ============================ BAGIAN MURNI (teruji) ============================
+
+export type Shift = 'off' | 'once' | 'lock';
+export type Layout = 'abc' | '123' | 'sym';
+export type Kind = 'text' | 'pin';
+
+/** Deskripsi kolom isian sebelum dinetralkan (dibaca dari atribut asli). */
+export interface FieldDesc {
+  tagName?: string;
+  type?: string;
+  inputMode?: string;
+  autoCapitalize?: string;
+}
+
+export interface Sel { start: number; end: number }
+
+/** <input> yang BUKAN isian teks (tak boleh diberi inputmode=none / papan). */
+const INPUT_NON_TEKS = new Set([
+  'checkbox', 'radio', 'file', 'range', 'hidden',
+  'button', 'submit', 'reset', 'image', 'color',
+]);
+
+/** Apakah elemen ini kolom isian teks (input teks / textarea)? Murni. */
+export function isTextEntryEl(el: FieldDesc | null | undefined): boolean {
+  if (!el) return false;
+  const tag = String(el.tagName ?? '').toUpperCase();
+  if (tag === 'TEXTAREA') return true;
+  if (tag !== 'INPUT') return false;
+  const t = String(el.type ?? 'text').toLowerCase();
+  return !INPUT_NON_TEKS.has(t);
+}
+
+/** Jenis papan utk kolom: numerik (inputmode numeric/tel/decimal) -> PIN;
+ *  selain itu -> TEKS penuh. (Semua kolom PIN app ini numerik.) */
+export function fieldKind(d: FieldDesc): Kind {
+  const im = String(d.inputMode ?? '').toLowerCase();
+  const ty = String(d.type ?? 'text').toLowerCase();
+  const numerik = im === 'numeric' || im === 'tel' || im === 'decimal' || ty === 'tel';
+  return numerik ? 'pin' : 'text';
+}
+
+/** Shift awal: autoCapitalize="characters" (kode workspace) -> kunci besar. */
+export function initialShift(d: FieldDesc): Shift {
+  return String(d.autoCapitalize ?? '').toLowerCase() === 'characters' ? 'lock' : 'off';
+}
+
+/** Apakah elemen adalah <textarea> (↵ = baris baru, bukan Enter)? */
+export function isTextArea(el: { tagName?: string }): boolean {
+  return String(el.tagName ?? '').toUpperCase() === 'TEXTAREA';
+}
+
+/** Sisipkan teks pada posisi caret (ganti seleksi bila ada), hormati
+ *  maxLength (muat = max − kepala − ekor) & sisa charset. Murni. */
+export function insertText(
+  value: string, sel: Sel, text: string,
+  opts?: { max?: number; charset?: RegExp },
+): { value: string; caret: number } {
+  const charset = opts?.charset;
+  const t = charset ? Array.from(text).filter((ch) => charset.test(ch)).join('') : text;
+  if (!t) return { value, caret: sel.start };
+  const kepala = value.slice(0, sel.start);
+  const ekor = value.slice(sel.end);
+  const max = opts?.max && opts.max > 0 ? opts.max : Infinity;
+  const muat = max - kepala.length - ekor.length;
+  if (muat <= 0) return { value, caret: sel.start };
+  const sisip = t.length > muat ? t.slice(0, muat) : t;
+  return { value: kepala + sisip + ekor, caret: sel.start + sisip.length };
+}
+
+/** Hapus 1 karakter di kiri caret (atau seluruh seleksi). Murni. */
+export function backspace(value: string, sel: Sel): { value: string; caret: number } {
+  if (sel.end > sel.start) return { value: value.slice(0, sel.start) + value.slice(sel.end), caret: sel.start };
+  if (sel.start <= 0) return { value, caret: 0 };
+  return { value: value.slice(0, sel.start - 1) + value.slice(sel.start), caret: sel.start - 1 };
+}
+
+/** Siklus tombol geser: mati -> sekali -> kunci -> mati. */
+export function cycleShift(s: Shift): Shift {
+  return s === 'off' ? 'once' : s === 'once' ? 'lock' : 'off';
+}
+
+/** Terapkan shift ke satu karakter; 'sekali' kembali mati setelahnya. */
+export function applyShift(ch: string, s: Shift): { ch: string; next: Shift } {
+  return { ch: s === 'off' ? ch.toLowerCase() : ch.toUpperCase(), next: s === 'once' ? 'off' : s };
+}
+
+/** Layout berikutnya pada siklus abc -> 123 -> #+= -> abc. */
+export function nextLayout(l: Layout): Layout {
+  return l === 'abc' ? '123' : l === '123' ? 'sym' : 'abc';
+}
+
+/** Label tombol pengalih layout (menunjukkan TUJUAN berikutnya). */
+export function layoutLabel(l: Layout): string {
+  return l === 'abc' ? 'ABC' : l === '123' ? '123' : '#+=';
+}
+
+/** Label tombol geser: ⇧ biasa / ⇪ saat terkunci. */
+export function shiftLabel(s: Shift): string {
+  return s === 'lock' ? '⇪' : '⇧';
+}
+
+/** Karakter yang diizinkan di papan PIN. */
+export const PIN_CHARSET = /^[0-9.]$/;
+
+/** Definisi satu tombol: k = aksi/karakter; label tampil; cls kelas CSS. */
+export interface KeyDef { k: string; label?: string; cls?: string; lab?: string }
+export interface RowDef { cls?: string; keys: KeyDef[] }
+
+const hapus: KeyDef = { k: 'back', label: '⌫', cls: 'mod', lab: 'Hapus' };
+
+/** Baris tombol papan TEKS sesuai layout + keadaan shift. Murni. */
+export function textRows(layout: Layout, shift: Shift): RowDef[] {
+  const tampil = (c: string): KeyDef => ({ k: c, label: shift === 'off' ? c : c.toUpperCase() });
+  const geser: KeyDef = {
+    k: 'shift', label: shiftLabel(shift), cls: 'mod' + (shift !== 'off' ? ' on' : ''), lab: 'Huruf besar/kecil',
+  };
+  const bawah: KeyDef[] = [
+    { k: 'layout', label: layoutLabel(nextLayout(layout)), cls: 'mod' },
+    { k: 'space', label: 'spasi', cls: 'space', lab: 'Spasi' },
+    { k: 'enter', label: '↵', cls: 'go', lab: 'Enter' },
+    { k: 'done', label: 'Selesai', cls: 'done' },
+  ];
+  if (layout === 'abc') {
+    return [
+      { keys: 'qwertyuiop'.split('').map(tampil) },
+      { keys: 'asdfghjkl'.split('').map(tampil) },
+      { keys: [geser, ...'zxcvbnm'.split('').map(tampil), hapus] },
+      { keys: bawah },
+    ];
+  }
+  if (layout === '123') {
+    return [
+      { keys: '1234567890'.split('').map(tampil) },
+      { keys: ['-','/',':',';','(',')','&','@','"',"'"].map(tampil) },
+      { keys: ['.',',','?','!'].map(tampil).concat([hapus]) },
+      { keys: bawah },
+    ];
+  }
+  return [
+    { keys: ['[',']','{','}','#','%','*','+','=','_'].map(tampil) },
+    { keys: ['\\','|','~','<','>','£','€','¥','^'].map(tampil) },
+    { keys: ['`','…','—','•'].map(tampil).concat([hapus]) },
+    { keys: bawah },
+  ];
+}
+
+/** Baris tombol papan PIN (angka besar; baris aksi normal). Murni. */
+export function pinRows(): RowDef[] {
+  const angka = (c: string): KeyDef => ({ k: c });
+  return [
+    { cls: 'pinr', keys: ['1', '2', '3'].map(angka) },
+    { cls: 'pinr', keys: ['4', '5', '6'].map(angka) },
+    { cls: 'pinr', keys: ['7', '8', '9'].map(angka) },
+    { cls: 'pinr', keys: [angka('.'), angka('0'), { k: 'back', label: '⌫', cls: 'mod', lab: 'Hapus' }] },
+    { keys: [
+      { k: 'enter', label: '↵', cls: 'go', lab: 'Enter' },
+      { k: 'done', label: 'Selesai', cls: 'done' },
+    ] },
+  ];
+}
+
+// ====================== R96: KONFIGURASI PAPAN (murni, teruji) ======================
+
+/** Konfigurasi papan per perangkat (localStorage 'sl.kbd').
+ *  hPct  = tinggi papan dalam persen tinggi viewport (18..44, default 30).
+ *  float = melayang (bisa diseret) alih-alih menempel bawah layar.
+ *  x/y   = posisi kiri-atas saat melayang (px, dipasang saat diseret). */
+export interface KbdCfg { hPct: number; float: boolean; x?: number; y?: number }
+
+export const KBD_H_MIN = 18;
+export const KBD_H_MAX = 44;
+export const KBD_H_DEF = 30;
+export const KBD_CFG_KEY = 'sl.kbd';
+
+/** Baca & sanitasi konfigurasi dari string mentah (JSON). Murni. */
+export function parseKbdCfg(raw: string | null): KbdCfg {
+  if (!raw) return { hPct: KBD_H_DEF, float: true };
+  try {
+    const o = JSON.parse(raw);
+    const h = typeof o?.hPct === 'number' && isFinite(o.hPct) ? Math.round(o.hPct) : KBD_H_DEF;
+    const cfg: KbdCfg = {
+      hPct: Math.min(KBD_H_MAX, Math.max(KBD_H_MIN, h)),
+      float: o?.float !== false, // default (permintaan staf): melayang
+    };
+    if (typeof o?.x === 'number' && isFinite(o.x)) cfg.x = o.x;
+    if (typeof o?.y === 'number' && isFinite(o.y)) cfg.y = o.y;
+    return cfg;
+  } catch {
+    return { hPct: KBD_H_DEF, float: true };
+  }
+}
+
+/** Baca konfigurasi dari penyimpanan (aman dipanggil di lingkungan uji). */
+export function loadKbdCfg(store?: { getItem(k: string): string | null } | null): KbdCfg {
+  try {
+    const s = store !== undefined ? store : (typeof localStorage !== 'undefined' ? localStorage : null);
+    return parseKbdCfg(s ? s.getItem(KBD_CFG_KEY) : null);
+  } catch {
+    return parseKbdCfg(null);
+  }
+}
+
+/** Simpan konfigurasi ke penyimpanan (aman dipanggil di lingkungan uji). */
+export function saveKbdCfg(cfg: KbdCfg, store?: { setItem(k: string, v: string): void } | null): void {
+  try {
+    const s = store !== undefined ? store : (typeof localStorage !== 'undefined' ? localStorage : null);
+    if (s) s.setItem(KBD_CFG_KEY, JSON.stringify({ hPct: cfg.hPct, float: cfg.float, x: cfg.x, y: cfg.y }));
+  } catch { /* penyimpanan penuh/dilarang — pengaturan tak awet, tak fatal */ }
+}
+
+// ========================= PASANG (DOM; teruji dgn dokumen palsu) =========================
+
+const dipasangPada = new WeakSet<object>();
+
+/**
+ * Pasang keyboard aplikasi sekali per dokumen (idempoten). Hanya aktif di
+ * perangkat sentuh (pointer coarse). Mengembalikan fungsi bongkar (dipakai
+ * uji unit; aplikasi nyata memasang sekali di main.tsx tanpa membongkar).
+ */
+export function installKbd(
+  doc: any = (typeof document !== 'undefined' ? document : (undefined as unknown as Document)),
+): () => void {
+  if (!doc || typeof doc.addEventListener !== 'function') return () => { /* lingkungan tanpa DOM */ };
+  if (dipasangPada.has(doc)) return () => { /* sudah terpasang — jangan dobel */ };
+  const view: any = doc.defaultView;
+  const mm = view && typeof view.matchMedia === 'function' ? view.matchMedia('(pointer: coarse)') : null;
+  if (!mm || !mm.matches) return () => { /* PC: keyboard fisik, nol perubahan */ };
+  dipasangPada.add(doc);
+
+  interface Aktif { el: any; kind: Kind; layout: Layout; shift: Shift }
+  let aktif: Aktif | null = null;
+  let ui: { root: any; grid: any; set?: any; hSlider?: any; hLbl?: any; fBtn?: any } | null = null;
+  let jedaUlang: any = null;
+  let intervalUlang: any = null;
+  let cfg = loadKbdCfg();
+  let setOpen = false;
+  let jadwalSimpan: any = null;
+
+  // --- netralkan: inputmode="none" (asli disimpan di data-kbd-om) ---
+  // R96: bila kolom ini SEDANG difokus (kasus autoFocus — dialog baru terbuka
+  // dan React memfokuskan kolom sebelum sapuan/observer sempat netralkan,
+  // keyboard Android keburu muncul): blur -> pasang inputmode=none -> fokus
+  // ulang. Fokus ulang dgn inputmode=none TIDAK memanggil keyboard OS, dan
+  // blur menutup keyboard Android yang keburu terbuka -> tinggal papan Ocami.
+  const netralkan = (el: any): void => {
+    if (!isTextEntryEl(el) || el.disabled || el.readOnly) return;
+    if (typeof el.getAttribute === 'function' && el.getAttribute('inputmode') === 'none') return;
+    const asli = typeof el.getAttribute === 'function' ? String(el.getAttribute('inputmode') ?? '') : String(el.inputMode ?? '');
+    const sudahFokus = (() => { try { return doc.activeElement === el; } catch { return false; } })();
+    if (typeof el.setAttribute === 'function') {
+      el.setAttribute('data-kbd-om', asli || 'text');
+      el.setAttribute('inputmode', 'none');
+    }
+    if (sudahFokus && typeof el.blur === 'function' && typeof el.focus === 'function') {
+      try { el.blur(); } catch { /* */ }
+      try { el.focus(); } catch { /* */ }
+    }
+  };
+
+  const sapu = (ctx: any): void => {
+    if (!ctx) return;
+    if (ctx.nodeType === 1 || ctx.tagName) netralkan(ctx);
+    if (typeof ctx.querySelectorAll === 'function') {
+      for (const el of ctx.querySelectorAll('input,textarea')) netralkan(el);
+    }
+  };
+
+  // --- baca/tulis nilai lewat setter ASLI prototype (pola React-safe) ---
+  const bacaSel = (el: any): { value: string; sel: Sel } => {
+    const v = String(el.value ?? '');
+    const s = typeof el.selectionStart === 'number' ? el.selectionStart : v.length;
+    const e = typeof el.selectionEnd === 'number' ? el.selectionEnd : s;
+    return { value: v, sel: { start: s, end: e } };
+  };
+
+  const tulis = (el: any, v: string, caret: number): void => {
+    try {
+      const proto = isTextArea(el) && typeof HTMLTextAreaElement !== 'undefined'
+        ? HTMLTextAreaElement.prototype
+        : typeof HTMLInputElement !== 'undefined' ? HTMLInputElement.prototype : null;
+      const d = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+      if (d && d.set) d.set.call(el, v);
+      else el.value = v;
+    } catch { el.value = v; }
+    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch { /* dokumen palsu */ }
+    try { el.setSelectionRange(caret, caret); } catch { /* type=number dsb. */ }
+  };
+
+  // --- aksi tombol ---
+  const tekan = (k: string): void => {
+    if (!aktif) return;
+    const el = aktif.el;
+    if (!el || el.isConnected === false) { sembunyi(); return; }
+    const { value, sel } = bacaSel(el);
+    const max = typeof el.maxLength === 'number' && el.maxLength > 0 ? el.maxLength : undefined;
+    if (k === 'back') {
+      const r = backspace(value, sel);
+      tulis(el, r.value, r.caret);
+    } else if (k === 'shift') {
+      aktif.shift = cycleShift(aktif.shift);
+      gambar();
+    } else if (k === 'layout') {
+      aktif.layout = nextLayout(aktif.layout);
+      aktif.shift = 'off';
+      gambar();
+    } else if (k === 'space') {
+      const r = insertText(value, sel, ' ', { max });
+      tulis(el, r.value, r.caret);
+    } else if (k === 'enter') {
+      if (isTextArea(el)) {
+        const r = insertText(value, sel, '\n', { max });
+        tulis(el, r.value, r.caret);
+      } else {
+        try {
+          el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        } catch { /* lingkungan uji */ }
+      }
+    } else if (k === 'done') {
+      sembunyi();
+      try { el.blur(); } catch { /* opsional */ }
+    } else if (k) {
+      const { ch, next } = applyShift(k, aktif.shift);
+      const r = insertText(value, sel, ch, { max, charset: aktif.kind === 'pin' ? PIN_CHARSET : undefined });
+      tulis(el, r.value, r.caret);
+      if (aktif.shift !== next) { aktif.shift = next; gambar(); }
+    }
+    if (k && view && view.navigator && typeof view.navigator.vibrate === 'function') {
+      try { view.navigator.vibrate(8); } catch { /* diabaikan */ }
+    }
+  };
+
+  const stopUlang = (): void => {
+    if (jedaUlang) { clearTimeout(jedaUlang); jedaUlang = null; }
+    if (intervalUlang) { clearInterval(intervalUlang); intervalUlang = null; }
+  };
+
+  // --- R96: terapkan tinggi + mode melayang + posisi ---
+  const terapkan = (): void => {
+    if (!ui) return;
+    const r: any = ui.root;
+    try {
+      r.className = 'kbd' + (cfg.float ? ' floating' : '');
+    } catch { /* dokumen palsu */ }
+    try {
+      if (r.style && typeof r.style.setProperty === 'function') r.style.setProperty('--kbd-h', String(cfg.hPct));
+    } catch { /* */ }
+    try {
+      if (r.style) {
+        if (cfg.float) {
+          const vw = typeof view?.innerWidth === 'number' ? view.innerWidth : 0;
+          const vh = typeof view?.innerHeight === 'number' ? view.innerHeight : 0;
+          const w = typeof r.offsetWidth === 'number' ? r.offsetWidth : 360;
+          const h = typeof r.offsetHeight === 'number' ? r.offsetHeight : 220;
+          let x = typeof cfg.x === 'number' && isFinite(cfg.x) ? cfg.x : NaN;
+          let y = typeof cfg.y === 'number' && isFinite(cfg.y) ? cfg.y : NaN;
+          if (!isFinite(x) || !isFinite(y)) { // posisi awal: tengah-bawah layar
+            x = vw > 0 ? Math.max(8, Math.round((vw - w) / 2)) : 16;
+            y = vh > 0 ? Math.round(vh - h - 20) : 300;
+          }
+          if (vw > 0 && w > 0) x = Math.min(Math.max(x, 4), Math.max(4, vw - w - 4));
+          if (vh > 0 && h > 0) y = Math.min(Math.max(y, 4), Math.max(4, vh - h - 4));
+          r.style.left = Math.round(x) + 'px';
+          r.style.top = Math.round(y) + 'px';
+          r.style.right = 'auto';
+          r.style.bottom = 'auto';
+        } else {
+          r.style.left = ''; r.style.top = ''; r.style.right = ''; r.style.bottom = '';
+        }
+      }
+    } catch { /* */ }
+    perbaruiSet();
+  };
+
+  // --- R96: perbarui isi panel pengaturan sesuai cfg ---
+  const perbaruiSet = (): void => {
+    if (!ui || !ui.set) return;
+    try {
+      if (ui.hSlider && typeof ui.hSlider.value === 'string') ui.hSlider.value = String(cfg.hPct);
+      if (ui.hLbl) ui.hLbl.textContent = 'Tinggi papan: ' + cfg.hPct + '%';
+      if (ui.fBtn) ui.fBtn.textContent = 'Melayang: ' + (cfg.float ? 'Ya' : 'Tidak');
+    } catch { /* dokumen palsu */ }
+  };
+
+  const simpanDebounce = (): void => {
+    if (jadwalSimpan) clearTimeout(jadwalSimpan);
+    jadwalSimpan = setTimeout(() => { jadwalSimpan = null; saveKbdCfg(cfg); }, 500);
+  };
+
+  // --- UI papan (dibuat malas; hanya dokumen dgn createElement) ---
+  const buatUi = (): void => {
+    if (ui || typeof doc.createElement !== 'function' || !doc.body) return;
+    const root = doc.createElement('div');
+    root.className = 'kbd';
+    root.setAttribute('hidden', '');
+    root.setAttribute('aria-label', 'Keyboard aplikasi');
+    root.addEventListener('pointerdown', (ev: any) => {
+      const inSet = !!(ev && ev.target && typeof ev.target.closest === 'function' && ev.target.closest('.kbdset'));
+      if (inSet) return; // R96: slider/tombol panel pengaturan bekerja natif — JANGAN preventDefault
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      const btn = ev && ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('.kbdk') : null;
+      if (btn && btn.dataset) {
+        const k = String(btn.dataset.k ?? '');
+        tekan(k);
+        if (k === 'back') { // tahan = hapus berulang
+          stopUlang();
+          jedaUlang = setTimeout(() => { intervalUlang = setInterval(() => tekan('back'), 70); }, 420);
+        }
+      }
+    });
+    root.addEventListener('pointerup', stopUlang);
+    root.addEventListener('pointercancel', stopUlang);
+    root.addEventListener('contextmenu', (ev: any) => { if (ev && typeof ev.preventDefault === 'function') ev.preventDefault(); });
+    const grid = doc.createElement('div');
+    root.appendChild(grid); // kisi TETAP anak pertama (urutan visual diatur CSS)
+
+    // R96: bilah pegangan — tombol ⚙ (pengaturan) + ✕ (tutup) + seret papan
+    const top = doc.createElement('div');
+    top.className = 'kbdtop';
+    top.setAttribute('aria-label', 'Pegangan papan ketik');
+    const bCfg = doc.createElement('button');
+    bCfg.type = 'button';
+    bCfg.className = 'kbdt';
+    bCfg.textContent = '⚙';
+    bCfg.setAttribute('aria-label', 'Pengaturan papan (tinggi & melayang)');
+    bCfg.addEventListener('pointerdown', (ev: any) => {
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      setOpen = !setOpen;
+      if (ui && ui.set) { if (setOpen) ui.set.removeAttribute('hidden'); else ui.set.setAttribute('hidden', ''); }
+      perbaruiSet();
+    });
+    const bX = doc.createElement('button');
+    bX.type = 'button';
+    bX.className = 'kbdt';
+    bX.textContent = '✕';
+    bX.setAttribute('aria-label', 'Tutup papan ketik');
+    bX.addEventListener('pointerdown', (ev: any) => {
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      const el = aktif ? aktif.el : null;
+      sembunyi();
+      try { if (el && typeof el.blur === 'function') el.blur(); } catch { /* */ }
+    });
+    top.appendChild(bCfg);
+    top.appendChild(bX);
+    // seret papan (hanya saat melayang) — bilah, bukan tombolnya
+    top.addEventListener('pointerdown', (ev: any) => {
+      if (!cfg.float) return;
+      const t = ev && ev.target;
+      if (t && typeof t.closest === 'function' && t.closest('.kbdt')) return;
+      if (!ui) return;
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      const r: any = ui.root;
+      const sx = ev.clientX, sy = ev.clientY;
+      const ox = parseFloat(r.style?.left) || 0, oy = parseFloat(r.style?.top) || 0;
+      let nx = ox, ny = oy;
+      const move = (e2: any): void => {
+        if (!e2) return;
+        const vw = typeof view?.innerWidth === 'number' ? view.innerWidth : 0;
+        const vh = typeof view?.innerHeight === 'number' ? view.innerHeight : 0;
+        const w = typeof r.offsetWidth === 'number' ? r.offsetWidth : 360;
+        const h = typeof r.offsetHeight === 'number' ? r.offsetHeight : 220;
+        nx = ox + (e2.clientX - sx); ny = oy + (e2.clientY - sy);
+        if (vw > 0 && w > 0) nx = Math.min(Math.max(nx, 4), Math.max(4, vw - w - 4));
+        if (vh > 0 && h > 0) ny = Math.min(Math.max(ny, 4), Math.max(4, vh - h - 4));
+        try { r.style.left = Math.round(nx) + 'px'; r.style.top = Math.round(ny) + 'px'; } catch { /* */ }
+      };
+      const lepas = (): void => {
+        if (view && typeof view.removeEventListener === 'function') {
+          view.removeEventListener('pointermove', move);
+          view.removeEventListener('pointerup', lepas);
+          view.removeEventListener('pointercancel', lepas);
+        }
+        cfg = { ...cfg, x: Math.round(nx), y: Math.round(ny) };
+        saveKbdCfg(cfg);
+      };
+      if (view && typeof view.addEventListener === 'function') {
+        view.addEventListener('pointermove', move);
+        view.addEventListener('pointerup', lepas);
+        view.addEventListener('pointercancel', lepas);
+      }
+    });
+    root.appendChild(top);
+
+    // R96: panel pengaturan (tinggi + melayang) — melayang DI ATAS papan
+    const set = doc.createElement('div');
+    set.className = 'kbdset';
+    set.setAttribute('hidden', '');
+    set.setAttribute('role', 'group');
+    set.setAttribute('aria-label', 'Pengaturan papan ketik');
+    const lbl = doc.createElement('span');
+    lbl.className = 'ksets-label';
+    lbl.textContent = 'Tinggi papan: ' + cfg.hPct + '%';
+    const hSlider = doc.createElement('input');
+    hSlider.type = 'range';
+    hSlider.min = String(KBD_H_MIN);
+    hSlider.max = String(KBD_H_MAX);
+    hSlider.step = '1';
+    hSlider.value = String(cfg.hPct);
+    hSlider.setAttribute('aria-label', 'Tinggi papan (persen tinggi layar)');
+    hSlider.addEventListener('input', () => {
+      const v = Number(hSlider.value);
+      if (!isFinite(v)) return;
+      cfg = { ...cfg, hPct: Math.min(KBD_H_MAX, Math.max(KBD_H_MIN, Math.round(v))) };
+      terapkan();
+      simpanDebounce();
+    });
+    const fBtn = doc.createElement('button');
+    fBtn.type = 'button';
+    fBtn.className = 'ksetbtn';
+    fBtn.textContent = 'Melayang: ' + (cfg.float ? 'Ya' : 'Tidak');
+    fBtn.setAttribute('aria-label', 'Ubah mode papan: melayang atau menempel bawah');
+    fBtn.addEventListener('click', () => {
+      cfg = { ...cfg, float: !cfg.float };
+      terapkan();
+      saveKbdCfg(cfg);
+    });
+    const hint = doc.createElement('span');
+    hint.className = 'kset-hint';
+    hint.textContent = 'Saat melayang: seret bilah atas papan untuk memindahkan.';
+    set.appendChild(lbl);
+    set.appendChild(hSlider);
+    set.appendChild(fBtn);
+    set.appendChild(hint);
+    root.appendChild(set);
+
+    doc.body.appendChild(root);
+    ui = { root, grid, set, hSlider, hLbl: lbl, fBtn };
+  };
+
+  const gambar = (): void => {
+    if (!ui || !aktif || typeof doc.createElement !== 'function') return;
+    const g = ui.grid;
+    while (g.firstChild) g.removeChild(g.firstChild);
+    const baris = aktif.kind === 'pin' ? pinRows() : textRows(aktif.layout, aktif.shift);
+    for (const b of baris) {
+      const r = doc.createElement('div');
+      r.className = 'kbdr' + (b.cls ? ' ' + b.cls : '');
+      for (const key of b.keys) {
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = 'kbdk' + (key.cls ? ' ' + key.cls : '');
+        btn.dataset.k = key.k;
+        btn.textContent = key.label ?? key.k;
+        if (key.lab) btn.setAttribute('aria-label', key.lab);
+        r.appendChild(btn);
+      }
+      g.appendChild(r);
+    }
+  };
+
+  // --- tampil / sembunyi ---
+  const sembunyi = (): void => {
+    stopUlang();
+    if (ui) ui.root.setAttribute('hidden', '');
+    aktif = null;
+    setOpen = false;
+    if (ui && ui.set) ui.set.setAttribute('hidden', '');
+  };
+
+  const pastiTerlihat = (el: any): void => {
+    // papan menutupi bawah layar -> gulirkan kolom ke tengah agar tak tersembunyi
+    if (!ui || !el || typeof el.getBoundingClientRect !== 'function' || typeof el.scrollIntoView !== 'function') return;
+    try {
+      const atasPapan = ui.root.getBoundingClientRect().top;
+      const r = el.getBoundingClientRect();
+      if (r.bottom > atasPapan - 12) el.scrollIntoView({ block: 'center' });
+    } catch { /* usaha terbaik */ }
+  };
+
+  const descOf = (el: any): FieldDesc => ({
+    tagName: el.tagName,
+    type: el.type,
+    inputMode: (typeof el.getAttribute === 'function' ? el.getAttribute('data-kbd-om') : null) || el.inputMode || '',
+    autoCapitalize: el.autocapitalize
+      || (typeof el.getAttribute === 'function' ? el.getAttribute('autocapitalize') : null)
+      || '',
+  });
+
+  /** Apakah elemen berada DI DALAM papan (pegangan/panel)? R96: fokus ke
+   *  slider pengaturan tidak boleh menutup papan. */
+  const diDalamPapan = (el: any): boolean => {
+    if (!ui) return false;
+    let n: any = el;
+    while (n) {
+      if (n === ui.root) return true;
+      n = n.parentNode;
+    }
+    return false;
+  };
+
+  const tampil = (el: any, lihat = true): void => {
+    buatUi();
+    if (!ui) return;
+    const d = descOf(el);
+    aktif = { el, kind: fieldKind(d), layout: 'abc', shift: initialShift(d) };
+    ui.root.removeAttribute('hidden');
+    gambar();
+    terapkan();
+    if (lihat) pastiTerlihat(el);
+  };
+
+  // --- fokus masuk/keluar (fokus tetap di kolom; tombol papan tak mencuri fokus) ---
+  const onFocusIn = (ev: any): void => {
+    const el = ev && ev.target;
+    if (!el) return;
+    if (diDalamPapan(el)) return; // R96: slider/tombol di panel papan — biarkan
+    if (isTextEntryEl(el) && !el.disabled && !el.readOnly) {
+      netralkan(el); // juga menutup celah autoFocus yang lolos sapuan
+      if (!aktif || aktif.el !== el) tampil(el);
+      else pastiTerlihat(el);
+    } else if (aktif) {
+      sembunyi(); // fokus pindah ke tombol/latar -> tutup papan
+    }
+  };
+
+  const onFocusOut = (ev: any): void => {
+    const ke = ev && ev.relatedTarget;
+    if (ke && (diDalamPapan(ke) || isTextEntryEl(ke))) return; // dalam papan / kolom lain: focusin berikutnya yang mengurus
+    if (aktif) sembunyi();
+  };
+
+  // --- R96: netralkan SEJAK POINTERDOWN (kalahkan keyboard Android) ---
+  // Di Android, fokus kolom terjadi SETELAH pointerup — netralkan di fase
+  // pointerdown berarti inputmode=none sudah terpasang sebelum fokus lahir,
+  // sehingga keyboard OS tidak pernah dipanggil. Papan Ocami juga langsung
+  // ditampilkan di fase ini (tidak menunggu fokus) supaya terasa seketika;
+  // bila sentuhan ternyata seret-gulir (tidak jadi fokus), papan ditutup
+  // otomatis saat jari diangkat.
+  const onPointerDownEarly = (ev: any): void => {
+    const t = ev && ev.target;
+    if (!t || typeof t.closest !== 'function') return;
+    const el = t.closest('input,textarea');
+    if (!el || !isTextEntryEl(el) || el.disabled || el.readOnly) return;
+    netralkan(el);
+    if (typeof el.getAttribute !== 'function' || el.getAttribute('inputmode') !== 'none') return;
+    if (!aktif || aktif.el !== el) tampil(el, false); // muncul SEKARANG — tanpa gulir (mungkin seret)
+    const cekFokus = (): void => {
+      let fokus = false;
+      try { fokus = doc.activeElement === el; } catch { /* */ }
+      if (!fokus && aktif && aktif.el === el) sembunyi(); // seret batal / kolom tak jadi fokus
+    };
+    const via = (): void => {
+      // lepas kedua penjaga sekali jalan (pointerup DAN pointercancel) — tak menumpuk
+      try {
+        doc.removeEventListener('pointerup', via);
+        doc.removeEventListener('pointercancel', via);
+      } catch { /* */ }
+      setTimeout(cekFokus, 0); // fokus (aksi default pointerup) menyusul seketika
+    };
+    if (doc && typeof doc.addEventListener === 'function') {
+      doc.addEventListener('pointerup', via);
+      doc.addEventListener('pointercancel', via);
+    }
+  };
+
+  // --- pasang ---
+  doc.addEventListener('focusin', onFocusIn, true);
+  doc.addEventListener('focusout', onFocusOut, true);
+  doc.addEventListener('pointerdown', onPointerDownEarly, true);
+  sapu(doc.body || doc);
+
+  // amati input baru yang dirender React (dialog/muncul belakangan)
+  let pengamat: any = null;
+  if (typeof MutationObserver !== 'undefined' && doc.body) {
+    pengamat = new MutationObserver((daftar: any) => {
+      for (const m of daftar ?? []) {
+        if (!m || m.type !== 'childList') continue;
+        for (const n of m.addedNodes ?? []) if (n && n.nodeType === 1) sapu(n);
+        if (aktif) {
+          for (const n of m.removedNodes ?? []) {
+            if (n && n.nodeType === 1 && typeof n.contains === 'function' && n.contains(aktif.el)) { sembunyi(); break; }
+          }
+        }
+      }
+    });
+    pengamat.observe(doc.body, { childList: true, subtree: true });
+  }
+
+  return () => {
+    doc.removeEventListener('focusin', onFocusIn, true);
+    doc.removeEventListener('focusout', onFocusOut, true);
+    doc.removeEventListener('pointerdown', onPointerDownEarly, true);
+    if (jadwalSimpan) { clearTimeout(jadwalSimpan); jadwalSimpan = null; }
+    if (pengamat && typeof pengamat.disconnect === 'function') pengamat.disconnect();
+    sembunyi();
+    if (ui && ui.root && ui.root.parentNode && typeof ui.root.parentNode.removeChild === 'function') {
+      ui.root.parentNode.removeChild(ui.root);
+    }
+    ui = null;
+    dipasangPada.delete(doc);
+  };
+}

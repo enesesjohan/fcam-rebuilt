@@ -1,0 +1,126 @@
+== R65-REC: kemas ulang basis VPS pasca-insiden link mati ==
+-- versi aplikasi (src/lib/settings.ts):
+export const APP_VERSION = '2.62'; // R64: super admin lintas workspace (tab Media di /admin: satu akun super [admins.super, D1 0019, dibuat via make-super-admin.mjs] dapat melihat media semua workspace + menyalin lintas workspace scope EVERYTHING — berkas fisik baru di tujuan, kuota tujuan; admin biasa tetap tak bisa lihat media). R63: gerbang perangkat (perangkat BARU wajib: nama perangkat sah + PWA terpasang sebelum boleh menulis; selama belum: galeri thumbnail kabur + semua rute tulis 403 + sesi tamu 3 menit; perangkat lama dikecualikan; worker-side D1 0018 device_gate + sessions.gate_ok/gate_deadline). R62: keyboard dalam aplikasi (QWERTY+angka+simbol dasar via inputmode=none + papan overlay — viewport tak bergeser saat mengetik di Android; kolom numerik jadi papan PIN; PC tetap keyboard fisik; ↵=Enter, Selesai=tutup, ⌫ tahan=hapus berulang). R61: rasa native (zoom halaman browser dimatikan: pan-x/pan-y + meta + blok gesture Safari/ctrl-roda) + zoom gestural media Detail (pinch 2 jari, geser saat zoom, ketuk-dua-kali 1x↔2,5x, roda mouse, tombol +/−); usap antar-item tetap jalan saat belum zoom. R60: dual pane galeri (layar lebar ≥960px): Detail foto jadi panel kanan menempel — kisi galeri di kiri tetap hidup (klik kartu lain = item berganti, panah ‹› tetap jalan), kartu/baris aktif disorot; HP & tablet tegak tak berubah. 2.57 = R59: Quick Look (tahan kartu foto 0,4 dtk = pratinjau besar, 1 dtk = menu konteks — kini bisa juga di iPhone) + catatan folder (server D1 0017, strip + dialog sunting, tampil di semua perangkat); 2.56 = R58: lencana format MP4/WebM (grid/tabel/Detail), catatan jujur WebM + tombol Konversi ke MP4 (salinan baru _mp4, WebCodecs, hanya di perangkat sanggup); 2.55 = R57: UI ringkas masukan staf (kartu folder mendatar + elipsis, tombol folder/simpan ikon-saja, nama file di kepala Detail + info (i), editor+unduh 2 kolom, alat video jadi strip ikon, panah ‹› + usap antar item, meter puncak L/R saat rekam video, gelombang timeline saat rekam suara, menu sunting video disembunyikan di perangkat tanpa H.264); 2.54 = R56: PUTAR & BALIK ikon, cari di samping judul, mic di kamera + kamera mati saat rekam suara; 2.53 = R55: Ruang Kendali laptop; 2.52 = R54: mode siar HP; 2.51 = R52: HEIC + kolase + A4
+-- riwayat patch (isi scripts/):
+make-admin.mjs
+make-icons.mjs
+make-super-admin.mjs
+r17
+r20
+r21
+r22
+r23
+r24
+r25
+r26
+r27
+r28
+r29
+r29-blok-report.txt
+r30
+r31
+r32
+r33
+r34
+r35
+r36
+r37
+r38
+r39
+r40
+r41
+r42
+r43
+r44
+r45
+r46
+r47
+r48
+r49
+r50
+r51
+r52
+r53
+r54
+r55
+r56
+r57
+r58
+r59
+r60
+r61
+r62
+r63
+r64
+r65rec
+ui1
+-- sisa percobaan R65 (isi scripts/r65, seharusnya kosong):
+  (tidak ada - bersih)
+-- penanda backup .rXX di src/ dan worker/src:
+  .r20
+.r21
+.r22
+.r23
+.r24
+.r25
+.r26
+.r27
+.r28
+.r29
+.r30
+.r31
+.r32
+.r33
+.r34
+.r35
+.r36
+.r37
+.r38
+.r39
+.r40
+.r41
+.r42
+.r43
+.r44
+.r45
+.r46
+.r47
+.r48
+.r49
+.r50
+.r51
+.r52
+.r53
+.r54
+.r55
+.r56
+.r57
+.r58
+.r59
+.r60
+.r61
+.r62
+.r63
+.r64
+-- laporan patch terakhir (3 terbaru):
+  /opt/fcam-rebuilt/scripts/r65rec/r65rec-report.txt
+/opt/fcam-rebuilt/scripts/r64/r64-patch-report.txt
+/opt/fcam-rebuilt/scripts/r63/r63-patch-report.txt
+tarball: 4800279 byte, sha256 0d8ff81259e7d06e46174d2acaefbf8a708a8c3d5aa6942205abbc998f166066
+sanity isi tar OK (berkas fundamental ada)
+== unggah ke uguu x2 + verifikasi roundtrip ( +-1-2 menit ) ==
+  URL-1: https://h.uguu.se/sOsoOvMU.tgz
+  roundtrip URL-1 OK
+  URL-2: https://n.uguu.se/SOvCKsmc.tgz
+  roundtrip URL-2 OK
+
+== RINGKASAN BLOK-R65-REC (salin semuanya ke chat) ==
+UKURAN       : 4800279 byte
+SHA256       : 0d8ff81259e7d06e46174d2acaefbf8a708a8c3d5aa6942205abbc998f166066
+URL-1        : https://h.uguu.se/sOsoOvMU.tgz (roundtrip OK)
+URL-2        : https://n.uguu.se/SOvCKsmc.tgz (roundtrip OK)
+Tarball lokal: /tmp/r65rec/fcam-basis-post-r64.tgz (utk unggah ulang bila mirror mati - jalankan ulang blok ini)
+
+PENTING: selain ringkasan di atas, ceritakan ulang di chat APA yang
+seharusnya dikerjakan R65 (fitur/perbaikan yang diminta di sesi
+sebelumnya) - konteks itu hilang bersama rollback sandbox.

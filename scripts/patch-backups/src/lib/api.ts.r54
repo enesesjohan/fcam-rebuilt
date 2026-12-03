@@ -1,0 +1,110 @@
+import type { Account, FolderRec } from './types';
+import type { ProjectType } from '../../shared/validation';
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public data?: any) { super(message); }
+}
+
+async function call<T>(method: string, path: string, body?: unknown, blob?: { data: Blob; mime: string }): Promise<T> {
+  let res: Response;
+  try {
+    const headers: Record<string, string> = {};
+    let payload: BodyInit | undefined;
+    if (blob) { headers['content-type'] = blob.mime; payload = blob.data; }
+    else if (body !== undefined) { headers['content-type'] = 'application/json'; payload = JSON.stringify(body); }
+    res = await fetch(path, { method, headers, body: payload, credentials: 'same-origin', signal: AbortSignal.timeout(blob ? 600_000 : 20_000) });
+  } catch {
+    throw new ApiError(0, 'network', 'Tidak dapat terhubung ke server.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? 'Terjadi kesalahan.', data?.error);
+  return data as T;
+}
+
+export async function fetchContent(id: string): Promise<Blob> {
+  let res: Response;
+  try { res = await fetch(`/api/photos/${id}/content`, { credentials: 'same-origin', signal: AbortSignal.timeout(600_000) }); }
+  catch { throw new ApiError(0, 'network', 'Tidak dapat terhubung ke server.'); }
+  if (!res.ok) throw new ApiError(res.status, res.status === 401 ? 'unauthorized' : 'error', res.status === 401 ? 'Sesi berakhir.' : 'Berkas cloud tidak dapat diunduh.');
+  return res.blob();
+}
+export async function fetchThumb(id: string): Promise<Blob | null> {
+  try {
+    const res = await fetch(`/api/photos/${id}/thumb`, { credentials: 'same-origin', signal: AbortSignal.timeout(30_000) });
+    return res.ok && res.status !== 204 ? await res.blob() : null;
+  } catch { return null; }
+}
+
+/** Unggah isi foto/video dengan laporan progres (XHR — fetch tidak menyediakan progres unggah). */
+export function putContent(id: string, data: Blob, mime: string, onProgress?: (loaded: number, total: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', `/api/uploads/${id}/content`);
+    xhr.timeout = 600_000;
+    xhr.withCredentials = true; // sertakan cookie sesi
+    xhr.setRequestHeader('content-type', mime);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded, e.total); };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) { resolve(); return; }
+      let code = 'error';
+      let message = 'Berkas gagal diunggah.';
+      try {
+        const j = JSON.parse(xhr.responseText);
+        if (j?.error?.code) code = j.error.code;
+        if (j?.error?.message) message = j.error.message;
+      } catch { /* respons bukan JSON */ }
+      reject(new ApiError(xhr.status, code, message));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'network', 'Tidak dapat terhubung ke server.'));
+    xhr.ontimeout = () => reject(new ApiError(0, 'network', 'Waktu habis saat mengunggah. Akan dicoba lagi.'));
+    xhr.send(data);
+  });
+}
+
+export interface Storage { quotaBytes: number; usedBytes: number; reservedBytes: number; availableBytes: number }
+export interface ReserveBody {
+  photoId: string; size: number; mime: string; filename: string; childName: string;
+  className: string; activityName: string; note?: string;
+  extraNames?: string[]; // R47: foto bersama
+  capturedAt: number; savedAt: number;
+  sha256?: string; deviceId: string; deviceLabel: string; kind: 'photo' | 'video' | 'audio'; // Rilis 20: + audio
+}
+
+export const api = {
+  session: () => call<{ account: Account }>('GET', '/api/auth/session'),
+  activate: (b: { name: string; bootstrapPin: string; newPin: string; device?: string; deviceId?: string }) => call<{ account: Account }>('POST', '/api/auth/activate', b), // R42: + device; R44: + deviceId
+  login: (b: { code: string; pin: string; device?: string; deviceId?: string }) => call<{ account: Account }>('POST', '/api/auth/login', b), // R42: + device; R44: + deviceId
+  logout: () => call<{ ok: true }>('POST', '/api/auth/logout', {}),
+  changePin: (b: { currentPin: string; newPin: string }) => call<{ ok: true }>('POST', '/api/auth/change-pin', b),
+  storage: () => call<Storage>('GET', '/api/account/storage'),
+  children: () => call<{ children: { id: string; name: string; className: string }[] }>('GET', '/api/children'),
+  addChild: (b: { id: string; name: string; className: string }) => call('POST', '/api/children', b),
+  delChild: (id: string) => call('DELETE', `/api/children/${id}`),
+  activities: () => call<{ activities: { id: string; name: string }[] }>('GET', '/api/activities'),
+  addActivity: (b: { id: string; name: string }) => call('POST', '/api/activities', b),
+  delActivity: (id: string) => call('DELETE', `/api/activities/${id}`),
+  projects: () => call<{ projects: { id: string; name: string; type: ProjectType; createdAt: number }[]; deviceRestricted?: boolean; capturePolicy?: string }>('GET', '/api/projects'), // R44: deviceRestricted; R49: capturePolicy ('' bebas | foto | video | blokir)
+  addProject: (b: { id: string; name: string; type: ProjectType }) => call('POST', '/api/projects', b),
+  delProject: (id: string) => call('DELETE', `/api/projects/${id}`),
+  // R22: folder galeri
+  listFolders: () => call<{ folders: FolderRec[] }>('GET', '/api/folders'),
+  createFolder: (b: { name: string; parentId: string }) => call<{ folder: FolderRec }>('POST', '/api/folders', b),
+  renameFolder: (id: string, name: string) => call<{ folder: FolderRec }>('PATCH', `/api/folders/${id}`, { name }),
+  deleteFolder: (id: string) => call<{ ok: true; movedPhotos: number }>('DELETE', `/api/folders/${id}`),
+  movePhotos: (b: { photoIds: string[]; folderId: string | null }) => call<{ ok: true; moved: number }>('POST', '/api/folders/move-photos', b),
+  // R23: salin/tempel fisik (berkas BARU — bukan pindah)
+  copyPhotos: (b: { photoIds: string[]; folderId: string | null }) => call<{ ok: true; created: string[]; failed: Array<{ id: string; code: string; message: string }> }>('POST', '/api/photos/copy', b),
+  reserve: (b: ReserveBody) => call<{ status: 'reserved' | 'already_synced'; uploadId?: string }>('POST', '/api/uploads/reserve', b),
+  putContent,
+  finalize: (id: string) => call('POST', `/api/uploads/${id}/finalize`, {}),
+  cancel: (id: string) => call('POST', `/api/uploads/${id}/cancel`, {}),
+  patchPhoto: (id: string, b: { childName: string; className: string; activityName: string; filename: string; note?: string; extraNames?: string[]; starred?: 0 | 1 }) => call('PATCH', `/api/photos/${id}`, b), // R47: + extraNames; R50: + starred (favorit)
+  deletePhoto: (id: string) => call('DELETE', `/api/photos/${id}`),
+  changes: (since: number, limit = 100) => call<{ changes: import('./merge').RemoteChange[]; cursor: number; more: boolean; head: number }>('GET', `/api/photos/changes?since=${since}&limit=${limit}`),
+  putThumb: (id: string, data: Blob) => call('PUT', `/api/photos/${id}/thumb`, undefined, { data, mime: data.type || 'image/jpeg' }),
+  // Remote shutter: kirim perintah jepret / cek perintah masuk (dipoll mode Remote).
+  shutter: () => call<{ ok: true }>('POST', '/api/shutter', {}),
+  shutterPending: () => call<{ pending: boolean }>('GET', '/api/shutter/pending'),
+  fetchContent,
+  fetchThumb,
+};

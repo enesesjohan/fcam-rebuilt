@@ -1,0 +1,1052 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--fs-m); overscroll-behavior: none; font-variant-numeric: tabular-nums; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app { height: 100dvh; display: flex; flex-direction: column; padding-top: var(--safe-t); background: var(--bg); }
+.screen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4); padding-bottom: calc(var(--sp-4) + var(--safe-b)); }
+
+/* bar */
+.bar { display: flex; align-items: center; gap: var(--sp-2); min-height: 52px; padding: 0 var(--sp-3); background: var(--surface); border-bottom: 1px solid var(--line); z-index: var(--z-bar); }
+.bar h1 { flex: 1; margin: 0; font-size: var(--fs-m); font-weight: 700; letter-spacing: .02em; }
+.brand { font-weight: 800; letter-spacing: .14em; font-size: var(--fs-s); display: flex; align-items: center; gap: 8px; }
+.brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.icon-btn { width: calc(44px * var(--ui-k)); height: calc(44px * var(--ui-k)); display: grid; place-items: center; border-radius: var(--r-m); color: var(--text); position: relative; }
+.icon-btn:active { background: var(--line); }
+.icon-btn.on { color: var(--accent); }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: calc(32px * var(--ui-k)); padding: 0 calc(10px * var(--ui-k)); border-radius: var(--r-s); border: 1px solid var(--line); font-size: var(--fs-xs); color: var(--text-2); background: var(--surface-2); max-width: 46vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.sel { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+.chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); } .chip.err { color: var(--err); }
+.spacer { flex: 1; }
+
+/* tombol & form */
+.btn { min-height: calc(38px * var(--ui-k)); padding: 0 calc(11px * var(--ui-k)); border-radius: var(--r-m); border: 1px solid var(--line); background: var(--surface); font-weight: 600; font-size: var(--fs-s); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.primary { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+.btn.danger { color: var(--err); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.block { width: 100%; }
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: var(--sp-4); }
+.field label { font-size: var(--fs-xs); color: var(--text-2); text-transform: uppercase; letter-spacing: .08em; }
+.input { height: var(--ctl-h); padding: 0 var(--sp-3); border-radius: var(--r-m); border: 1px solid var(--line); background: var(--surface-2); width: 100%; }
+.input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 1px var(--accent); }
+.input.big { height: calc(56px * var(--ui-k)); font-size: var(--fs-l); font-weight: 700; }
+.hint { font-size: var(--fs-xs); color: var(--text-2); margin: 4px 0 0; }
+.err-text { color: var(--err); font-size: var(--fs-s); margin: 6px 0; }
+.muted { color: var(--text-2); } .dim { color: var(--text-3); }
+.row { display: flex; align-items: center; gap: var(--sp-2); }
+.row.wrap { flex-wrap: wrap; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-m); padding: var(--sp-4); margin-bottom: var(--sp-4); }
+.kv { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
+.kv:last-child { border: 0; } .kv b { font-weight: 600; text-align: right; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+.seg button { flex: 1; min-height: calc(36px * var(--ui-k)); background: var(--surface-2); color: var(--text-2); font-weight: 600; font-size: var(--fs-s); }
+.seg button.sel { background: var(--accent-fill); color: var(--on-accent); font-weight: 700; }
+.tabs { display: flex; gap: 2px; padding: 0 var(--sp-2); background: var(--surface); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs button { min-height: calc(46px * var(--ui-k)); padding: 0 calc(14px * var(--ui-k)); color: var(--text-2); font-weight: 600; font-size: var(--fs-s); border-bottom: 3px solid transparent; white-space: nowrap; }
+.tabs button.sel { color: var(--text); border-bottom-color: var(--accent); }
+.list-item { display: flex; align-items: center; gap: 12px; min-height: calc(52px * var(--ui-k)); padding: 6px var(--sp-3); border-bottom: 1px solid var(--line); width: 100%; text-align: left; }
+.list-item:active, .list-item.sel { background: var(--surface); }
+.empty { text-align: center; color: var(--text-2); padding: 40px 16px; }
+
+/* auth */
+.auth { max-width: 420px; margin: 0 auto; width: 100%; padding: var(--sp-5) var(--sp-4); }
+.auth .brand { font-size: var(--fs-l); margin-bottom: 4px; }
+.pin { letter-spacing: .5em; text-align: center; font-size: var(--fs-l); }
+
+/* kamera */
+.cam { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #000; }
+.preview { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #000; }
+.preview video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.preview video.mirror { transform: scaleX(-1); }
+.grid-ov { position: absolute; inset: 0; pointer-events: none; background:
+  linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+  linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px) calc(33.33% + .5px), transparent calc(33.33% + .5px) calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% - .5px) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.flash.go { animation: flash var(--t-med) ease-out; }
+@keyframes flash { 0% { opacity: .7; } 100% { opacity: 0; } }
+.cam-msg { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; gap: 12px; color: #fff; background: #0a0a0a; }
+.cam-msg p { margin: 0; color: #A0A0A0; font-size: var(--fs-s); max-width: 320px; }
+.controls { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: calc(14px * var(--ui-k)) calc(20px * var(--ui-k)) calc(10px * var(--ui-k)); background: var(--surface-2); border-top: 1px solid var(--line); }
+.controls .side { display: flex; align-items: center; gap: 4px; }
+.controls .side.r { justify-content: flex-end; }
+/* R48: rana & klaster kamera ikut skala tampilan — target sentuh lebih besar di skala Besar/XL */
+.shutter { width: calc(80px * var(--ui-k)); height: calc(80px * var(--ui-k)); border-radius: 50%; border: calc(4px * var(--ui-k)) solid var(--accent); display: grid; place-items: center; background: transparent; transition: transform var(--t-fast); }
+.shutter::after { content: ''; width: calc(58px * var(--ui-k)); height: calc(58px * var(--ui-k)); border-radius: 50%; background: var(--accent); transition: transform var(--t-fast); }
+.shutter:active::after { transform: scale(.88); }
+.shutter:disabled { opacity: .4; }
+.thumb-btn { width: calc(48px * var(--ui-k)); height: calc(48px * var(--ui-k)); border-radius: var(--r-s); border: 1px solid var(--line); background: var(--surface) center/cover no-repeat; display: grid; place-items: center; color: var(--text-2); }
+.infobar { display: flex; align-items: center; gap: 10px; min-height: calc(36px * var(--ui-k)); padding: 6px 14px calc(6px + var(--safe-b)); background: var(--surface-2); font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; overflow: hidden; }
+.infobar b { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.draft-banner { position: absolute; left: 12px; right: 12px; top: 12px; }
+.draft-banner button { width: 100%; min-height: calc(44px * var(--ui-k)); border-radius: var(--r-m); background: var(--accent-fill); color: var(--on-accent); font-weight: 700; padding: 0 12px; }
+
+/* review */
+.review-img { background: #000; height: 36dvh; min-height: 160px; display: grid; place-items: center; }
+.review-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.suggest { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; background: var(--surface-2); }
+.suggest button { width: 100%; text-align: left; min-height: calc(46px * var(--ui-k)); padding: 0 12px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+.suggest button:last-child { border: 0; }
+.footer { display: flex; gap: var(--sp-2); padding: var(--sp-3); padding-bottom: calc(var(--sp-3) + var(--safe-b)); background: var(--surface); border-top: 1px solid var(--line); }
+.footer .btn.primary { flex: 1; }
+
+/* galeri */
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.cell { position: relative; aspect-ratio: 1; background: var(--surface) center/cover no-repeat; border: 0; padding: 0; }
+.cell .st { position: absolute; right: 6px; bottom: 6px; font-size: calc(10px * var(--ui-k)); font-weight: 700; padding: 2px 5px; border-radius: 4px; background: rgba(0,0,0,.72); color: #fff; }
+.cell .st.synced { color: var(--ok); } .cell .st.failed { color: var(--err); } .cell .st.pend { color: var(--warn); }
+.modal { position: fixed; inset: 0; z-index: var(--z-modal); background: rgba(0,0,0,.6); display: flex; align-items: flex-end; }
+.sheet { width: 100%; max-height: 92dvh; overflow-y: auto; background: var(--surface); border-radius: var(--r-m) var(--r-m) 0 0; padding: var(--sp-4); padding-bottom: calc(var(--sp-4) + var(--safe-b)); }
+.sheet img { width: 100%; border-radius: var(--r-s); background: #000; }
+.sheet h2 { font-size: var(--fs-m); word-break: break-all; }
+
+/* meter & toast */
+.meter { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 10px 0; }
+.meter div { height: 100%; background: var(--accent); }
+.toast-wrap { position: fixed; left: 0; right: 0; bottom: calc(16px + var(--safe-b)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 100; pointer-events: none; }
+.toast { max-width: 90vw; padding: 10px 16px; border-radius: var(--r-m); background: var(--surface); color: var(--text); border: 1px solid var(--line); box-shadow: 0 4px 16px rgba(0,0,0,.4); font-size: var(--fs-s); }
+.toast.ok { border-color: var(--ok); } .toast.err { border-color: var(--err); }
+
+/* rilis 3: banner "foto berikutnya" (checklist) */
+.next-banner { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 6px 4px 14px; border-radius: var(--r-m); background: rgba(0,0,0,.78); color: #fff; font-size: var(--fs-s); border: 1px solid rgba(255,255,255,.18); }
+.next-banner button { width: 38px; height: 38px; border-radius: var(--r-s); color: #fff; font-size: 18px; flex: none; }
+
+/* rilis 4: progres unggah + baris kemampuan perangkat */
+.upbar-wrap { position: absolute; top: 0; left: 0; right: 0; height: 3px; background: rgba(255,255,255,.16); z-index: 4; }
+.upbar { height: 100%; background: var(--accent); transition: width .25s ease-out; }
+.caprow { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
+.caprow:last-child { border: 0; }
+.caprow .chip { flex: none; }
+
+/* rilis 5: project (pendahuluan) */
+.ptype { border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+.ptype button { display: block; width: 100%; text-align: left; padding: 12px 14px; min-height: 44px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.ptype button:last-child { border-bottom: 0; }
+.ptype button.sel { background: var(--accent-fill); color: var(--on-accent); }
+.ptype .d { display: block; font-size: var(--fs-xs); opacity: .75; margin-top: 2px; }
+
+/* rilis 5b: baris chip project di galeri */
+.chips-row { display: flex; gap: 6px; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--line); background: var(--surface); }
+
+/* rilis 5: project (pendahuluan) */
+.ptype { border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+.ptype button { display: block; width: 100%; text-align: left; padding: 12px 14px; min-height: calc(44px * var(--ui-k)); border-bottom: 1px solid var(--line); background: var(--surface-2); }
+.ptype button:last-child { border-bottom: 0; }
+.ptype button.sel { background: var(--accent-fill); color: var(--on-accent); }
+.ptype .d { display: block; font-size: var(--fs-xs); opacity: .75; margin-top: 2px; }
+
+/* rilis 6: galeri pro — pencarian, saringan, grid virtual */
+.gsearch { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); color: var(--text-2); }
+.gsearch .input { flex: 1; min-width: 0; }
+.fbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.fbar .btn { min-height: calc(40px * var(--ui-k)); padding: 0 calc(12px * var(--ui-k)); font-size: var(--fs-s); }
+.fs-section { font-size: var(--fs-xs); color: var(--text-2); text-transform: uppercase; letter-spacing: .08em; margin: 14px 0 6px; }
+.vgrid { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 2px; }
+.vgcell { position: absolute; }
+.vgcell .cell { width: 100%; height: 100%; }
+
+/* rilis 7: pilih banyak + aksi massal */
+.selbar { border-top: 1px solid var(--line); background: var(--surface); padding: 8px 12px calc(8px + var(--safe-b)); }
+.selbar .row { gap: 6px; }
+.selcheck { position: absolute; top: 6px; left: 6px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; font-weight: 700; border: 2px solid #fff; background: rgba(0,0,0,.55); color: #fff; }
+.selcheck.on { background: var(--accent); border-color: var(--accent); }
+
+/* ===== rilis 8: tampilan PC administratif (≥960px) + tabel galeri ===== */
+.sidebar { display: none; }
+@media (min-width: 960px) {
+  .app { flex-direction: row; padding-top: 0; }
+  .sidebar { display: flex; flex-direction: column; width: 224px; flex: none; background: var(--surface); border-right: 1px solid var(--line); padding: 14px 10px; }
+  .sidebar .brand { padding: 0 12px; margin-bottom: 16px; }
+  .sidebar nav { display: flex; flex-direction: column; gap: 4px; }
+  .snav { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); color: var(--text-2); font-weight: 600; }
+  .snav:hover { background: var(--surface-2); }
+  .snav.sel { background: var(--accent-fill); color: var(--on-accent); }
+  .sfoot { margin-top: auto; padding: 12px 12px 4px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+  .sfname { font-size: var(--fs-s); }
+  .sfcode { letter-spacing: .08em; }
+  .modal { align-items: center; justify-content: center; padding: 28px; }
+  .sheet { width: auto; min-width: 320px; max-width: 780px; border-radius: var(--r-m); }
+}
+
+/* tabel galeri (mode Tabel) */
+.tscroll { flex: 1; min-height: 0; overflow: auto; }
+table.tbl { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
+table.tbl th { position: sticky; top: 0; z-index: 2; background: var(--surface); color: var(--text-2); font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .05em; }
+table.tbl th, table.tbl td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.tbl tbody tr { cursor: pointer; }
+table.tbl tbody tr:hover { background: var(--surface-2); }
+tr.trsel { background: var(--accent-fill); }
+tr.trsel td { color: var(--on-accent); }
+tr.trsel .tchip { color: var(--on-accent) !important; }
+.tthumb img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; display: block; background: var(--surface-2); }
+.tthumb-ph { display: block; width: 40px; height: 40px; border-radius: 6px; background: var(--surface-2); }
+.tfile, .tnote { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+.twhen { color: var(--text-2); }
+.tchip { font-size: var(--fs-xs); font-weight: 700; }
+.tchip.synced { color: var(--ok); } .tchip.failed { color: var(--err); } .tchip.pend { color: var(--warn); }
+input[type='checkbox'] { accent-color: var(--accent); width: 18px; height: 18px; }
+.tmore { display: block; margin: 12px auto; }
+
+/* ===== rilis 9: perekaman video ===== */
+.modepill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; background: rgba(0,0,0,.72); border: 1px solid rgba(255,255,255,.18); border-radius: 999px; overflow: hidden; z-index: 4; }
+.modepill button { min-height: 34px; padding: 0 16px; color: #fff; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .06em; }
+.modepill button.sel { background: var(--accent); }
+.preview .draft-banner { top: 62px; } /* turunkan agar tidak menabrak modepill */
+.recpill { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: var(--fs-xs); font-weight: 700; z-index: 4; border: 1px solid rgba(255,255,255,.18); }
+.recdot { width: 9px; height: 9px; border-radius: 50%; background: #e5484d; animation: recblink 1.1s infinite; }
+@keyframes recblink { 50% { opacity: .25; } }
+.shutter.vid::after { background: #e5484d; }
+.shutter.rec { border-color: #e5484d; }
+.shutter.rec::after { border-radius: 10px; background: #e5484d; transform: scale(.6); }
+.vidmark { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; font-size: 10px; }
+.review-img video { max-width: 100%; max-height: 100%; }
+.sheet video { width: 100%; max-height: 56dvh; background: #000; border-radius: var(--r-s); }
+.tvid { color: var(--accent); }
+
+/* ===== rilis 10: review kokoh + frame video ===== */
+.rev-media { background: #000; overflow: hidden; border-radius: var(--r-m); }
+.rev-media img, .rev-media video { display: block; width: 100%; height: auto; max-height: 38dvh; object-fit: contain; }
+@media (max-height: 480px) { .rev-media img, .rev-media video { max-height: 96px; } } /* keyboard terbuka → pratinjau mengecil */
+.field label { font-weight: 700; }
+.suggest { max-height: 240px; overflow-y: auto; box-shadow: 0 10px 28px rgba(0,0,0,.5); }
+
+/* ===== rilis 11: remote shutter + unduh semua ===== */
+.remotepill { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; z-index: 4; border: 1px solid rgba(255,255,255,.18); }
+.livedot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); animation: recblink 1.4s infinite; }
+.desktop-only { display: none !important; }
+@media (min-width: 960px) {
+  .desktop-only { display: inline-flex !important; }
+  .remotebtn { position: absolute; right: 16px; bottom: 16px; z-index: 6; }
+}
+
+/* ===== rilis 13: animasi halus (murni GPU: transform & opacity) =====
+   Semua durasi 120–300 ms agar alur kerja lapangan tetap cepat.
+   Pengguna yang menyalakan "kurangi animasi" di HP otomatis tanpa animasi
+   (aturan global prefers-reduced-motion di tokens.css). ===== */
+@keyframes slScreenIn { from { opacity: 0; transform: translateY(8px); } }
+@keyframes slFade { from { opacity: 0; } }
+@keyframes slSheet { from { opacity: 0; transform: translateY(26px); } }
+@keyframes slToast { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes slCell { from { opacity: 0; transform: scale(.965); } }
+@keyframes slDrop { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes slPop { 0% { opacity: 0; transform: scale(.8); } 70% { opacity: 1; transform: scale(1.05); } 100% { opacity: 1; transform: scale(1); } }
+
+.scr-enter { animation: slScreenIn .22s cubic-bezier(.2, .8, .3, 1) both; }
+.toast { animation: slToast .22s cubic-bezier(.2, .8, .3, 1); }
+.modal { animation: slFade .15s ease-out; }
+.sheet { animation: slSheet .28s cubic-bezier(.2, .9, .25, 1); }
+@media (min-width: 960px) { .sheet { animation: slPop .24s cubic-bezier(.2, .8, .3, 1); } }
+.suggest { animation: slSheet .18s ease-out; }
+.vgcell { animation: slCell .16s ease-out; }
+.draft-banner, .next-banner, .modepill, .recpill, .remotepill { animation: slDrop .24s ease-out; }
+.chip.sel { animation: slPop .25s cubic-bezier(.2, .8, .3, 1); }
+.cell { transition: transform .12s ease; }
+.cell:active { transform: scale(.97); }
+.btn, .chip, .icon-btn, .list-item, .seg button { transition: transform .12s ease, background-color .15s ease, color .15s ease, border-color .15s ease, filter .15s ease; }
+.btn:active, .chip:active, .seg button:active { transform: scale(.96); }
+.icon-btn:active { transform: scale(.92); }
+.tabs button { transition: color .18s ease, border-color .18s ease; }
+.meter div { transition: width .45s cubic-bezier(.2, .8, .3, 1); }
+@media (hover: hover) {
+  .btn:hover { filter: brightness(1.08); }
+  .icon-btn:hover { background: var(--line); }
+  .list-item:hover { background: var(--surface-2); }
+}
+
+/* Nama aplikasi panjang tetap rapi (tidak menabrak chip status) */
+.bar .brand { max-width: 32vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar .brand { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-head .brand { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ===== rilis 14: zoom & fokus sentuh ===== */
+.preview { touch-action: none; } /* cubitan kita yang mengatur zoom, bukan browser */
+.zoomchip { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); min-height: 28px; padding: 0 12px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; z-index: 4; border: 1px solid rgba(255,255,255,.18); }
+.focusring { position: absolute; width: 56px; height: 56px; border: 2px solid #fff; border-radius: 50%; pointer-events: none; animation: focuspop .8s ease-out forwards; z-index: 5; }
+@keyframes focuspop { 0% { transform: scale(1.4); opacity: .95; } 70% { transform: scale(1); opacity: .9; } 100% { opacity: 0; } }
+
+/* ===== rilis 15: keluhan lapangan ===== */
+/* Tekan-lama: matikan seleksi teks & menu sentuh di seluruh aplikasi (kolom isian tetap normal) */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+button, .btn, .chip, .icon-btn, .tabs button, .seg button { touch-action: manipulation; }
+
+/* Lanskap: kontrol menumpuk di dasar preview, bilah info disembunyikan */
+@media (orientation: landscape) {
+  .cam { position: relative; }
+  .cam .controls {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: linear-gradient(to top, rgba(0,0,0,.62), transparent);
+    border-top: 0;
+    padding: 10px 20px calc(10px + var(--safe-b));
+  }
+  .cam .infobar { display: none; }
+}
+
+/* Tombol "Frame" (muncul di atas rana saat merekam) */
+.grabframe { min-height: 40px; padding: 0 16px; background: rgba(0,0,0,.6); color: #fff; border: 1px solid rgba(255,255,255,.28); font-size: 13px; font-weight: 700; border-radius: 999px; }
+
+/* ===== rilis 16: impor manual + info sistem ===== */
+.sysinfo { user-select: text; -webkit-user-select: text; } /* boleh disalin untuk laporan kendala */
+.cmp-details { margin-top: 10px; }
+.cmp-details summary { cursor: pointer; font-weight: 600; color: var(--text-2); min-height: calc(44px * var(--ui-k)); display: flex; align-items: center; }
+.cmp-details .tbl { font-size: 12px; }
+
+/* ===== Rilis 16b: kerapian mobile + menu klik kanan ===== */
+.fbar { flex-wrap: wrap; row-gap: 8px; }
+.fbar .btn { flex: 0 0 auto; white-space: nowrap; }
+.sortbtn { max-width: 40vw; min-width: 0; overflow: hidden; }
+.sortbtn .sortlbl { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button { flex: 0 0 auto; white-space: nowrap; }
+.chips-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chips-row::-webkit-scrollbar { display: none; }
+.chips-row .chip { flex: 0 0 auto; white-space: nowrap; }
+.cell .st { max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.85); }
+.selbar { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+.ctxmenu { position: fixed; z-index: 9999; min-width: 215px; padding: 6px; border-radius: 12px; background: var(--bg-2, #1d1e24); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.ctxitem { display: flex; align-items: center; gap: 10px; width: 100%; min-height: calc(42px * var(--ui-k)); padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-1, #ECEDEE); font: inherit; font-size: calc(14px * var(--ui-k)); text-align: left; cursor: pointer; }
+.ctxitem:disabled { opacity: .45; cursor: default; }
+.ctxitem:not(:disabled):hover { background: rgba(255,255,255,.08); }
+.ctxitem.danger { color: #ff7a76; }
+.ctxitem.danger:not(:disabled):hover { background: rgba(255,90,80,.12); }
+
+/* ===== rilis 18: Mode PRO — panel, bingkai, pemantauan ===== */
+
+/* Tombol PRO di pojok kiri atas pratinjau */
+.prochip { position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .08em; z-index: 4; border: 1px solid rgba(255,255,255,.18); animation: slDrop .24s ease-out; }
+
+/* Histogram mini di bawah tombol PRO */
+.histchip { position: absolute; top: 52px; left: 12px; width: 108px; height: 44px; border-radius: 8px; background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.18); z-index: 4; pointer-events: none; }
+.preview.with-hist .draft-banner { top: 104px; } /* jangan menabrak histogram */
+
+/* Gaya grid tambahan */
+.grid-ov.golden { background:
+  linear-gradient(to right, transparent calc(38.2% - .5px), rgba(255,215,120,.5) calc(38.2% - .5px) calc(38.2% + .5px), transparent calc(38.2% + .5px) calc(61.8% - .5px), rgba(255,215,120,.5) calc(61.8% - .5px) calc(61.8% + .5px), transparent calc(61.8% + .5px)),
+  linear-gradient(to bottom, transparent calc(38.2% - .5px), rgba(255,215,120,.5) calc(38.2% - .5px) calc(38.2% + .5px), transparent calc(38.2% + .5px) calc(61.8% - .5px), rgba(255,215,120,.5) calc(61.8% - .5px) calc(61.8% + .5px), transparent calc(61.8% + .5px)); }
+.grid-ov.center { background:
+  linear-gradient(to right, transparent calc(50% - .5px), rgba(255,255,255,.45) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)),
+  linear-gradient(to bottom, transparent calc(50% - .5px), rgba(255,255,255,.45) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)),
+  radial-gradient(circle at 50% 50%, transparent 46px, rgba(255,255,255,.35) 46px 47.5px, transparent 48px); }
+
+/* Waterpas */
+.levelov { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.levelline { position: absolute; left: 0; right: 0; top: 50%; height: 0; border-top: 1.5px solid #4ade80; transition: border-color .2s ease, transform .12s ease-out; }
+.lvlbadge { position: absolute; top: calc(50% + 14px); left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 800; color: #4ade80; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.lvlhint { position: absolute; top: calc(50% - 30px); left: 50%; transform: translateX(-50%); font-size: 11px; color: rgba(255,255,255,.85); background: rgba(0,0,0,.6); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+
+/* Bingkai rasio — pas-di-kontainer (portrait dibatasi lebar, landscape dibatasi tinggi) */
+.aspectov { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 3; display: grid; place-items: center; }
+.aspectov .aframe { position: relative; max-width: 100%; max-height: 100%; border: 1.5px solid rgba(255,255,255,.92); box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
+@media (orientation: portrait) {
+  .aspectov .aframe { width: 100%; height: auto; }
+}
+@media (orientation: landscape) {
+  .aspectov .aframe { height: 100%; width: auto; }
+}
+.aspectov .aframe.a43 { aspect-ratio: 4 / 3; }
+.aspectov .aframe.a169 { aspect-ratio: 16 / 9; }
+.aspectov .aframe.a11 { aspect-ratio: 1 / 1; }
+.aspectov .aframe::before, .aspectov .aframe::after { content: ''; position: absolute; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.95); }
+.aspectov .aframe::before { top: -2px; left: -2px; border-right: 0; border-bottom: 0; }
+.aspectov .aframe::after { bottom: -2px; right: -2px; border-left: 0; border-top: 0; }
+
+/* Focus peaking (kanvas resolusi rendah, tampil blok — ciri khas kamera pro) */
+.peakov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; opacity: 0; image-rendering: pixelated; }
+.peakov.on { opacity: 1; }
+
+/* Hitung mundur timer */
+.cdov { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 6; pointer-events: none; background: rgba(0,0,0,.18); }
+.cdnum { font-size: 96px; font-weight: 800; color: #fff; line-height: 1; text-shadow: 0 4px 24px rgba(0,0,0,.6); animation: slPop .5s cubic-bezier(.2,.8,.3,1); }
+.cdhint { font-size: 13px; color: rgba(255,255,255,.9); background: rgba(0,0,0,.55); padding: 4px 12px; border-radius: 999px; }
+
+/* Cip timer di atas rana */
+.timerchip { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; padding: 0 10px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; font-weight: 700; border: 1px solid rgba(255,255,255,.25); cursor: pointer; }
+
+/* Panel PRO */
+.prosheet { max-width: 620px; }
+.prohead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.prohead h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.prorow { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.prorow:last-of-type { border-bottom: 0; }
+.prolabel { display: flex; align-items: center; gap: 8px; font-size: var(--fs-s); font-weight: 600; margin-bottom: 6px; }
+.proctl { display: flex; align-items: center; gap: 10px; }
+.proctl input[type='range'] { flex: 1; min-width: 0; accent-color: var(--accent); }
+.prores { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--text-2); }
+.prores.applied { color: var(--ok); border-color: var(--ok); }
+.prores.rejected { color: var(--err); border-color: var(--err); }
+.prores.unsupported { color: var(--warn); border-color: var(--warn); }
+
+/* Slider di panel PRO */
+input[type='range'] { accent-color: var(--accent); }
+/* ===== R18b: Album berbagi + tag momen + filter lokasi ===== */
+/* (Blok idempoten — hanya ditambahkan sekali oleh blok kirim-an R18b.) */
+
+/* Baris album di modal kelola */
+.albrow { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.albrow:last-of-type { border-bottom: 0; }
+.albhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.albhead b { word-break: break-word; }
+.albmeta { font-size: var(--fs-s); color: var(--text-2); margin-top: 2px; }
+.albbtns { margin-top: 8px; }
+.albbtns .btn { min-height: 30px; padding: 4px 10px; font-size: var(--fs-s); }
+.btn.sm { min-height: 30px; padding: 4px 10px; font-size: var(--fs-s); }
+
+/* Kartu QR — wajib latar terang agar terbaca pemindai */
+.albqrwrap { display: flex; justify-content: center; margin-top: 12px; }
+.albqr { background: #fff; border-radius: 10px; box-shadow: 0 2px 12px rgba(0,0,0,.25); display: block; }
+.albcode { margin-top: 8px; font-family: var(--mono, monospace); font-size: 12px; word-break: break-all; text-align: center; color: var(--text-2); user-select: all; padding: 8px; border: 1px dashed var(--line); border-radius: 8px; }
+.alb-sheet { max-width: 560px; }
+
+/* Chip tag momen video */
+.momchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.momchip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--bg-2, rgba(255,255,255,.06)); }
+.momjump { border: 0; background: transparent; color: inherit; padding: 4px 10px; font-size: var(--fs-s); font-weight: 600; cursor: pointer; }
+.momjump:active { opacity: .6; }
+.momdel { border: 0; background: transparent; color: var(--text-2); padding: 4px 8px; font-size: 15px; line-height: 1; cursor: pointer; border-left: 1px solid var(--line); }
+.momdel:hover { color: var(--err); }
+
+/* ===== R19: Studio video + tema kamera ===== */
+/* (Blok idempoten — hanya ditambahkan sekali oleh blok kirim-an R19.) */
+
+/* --- Strip film (FrameStrip) --- */
+.fstrip-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.fstrip-head b { font-size: var(--fs-s); }
+.fstrip-row { overflow-x: auto; padding-bottom: 6px; scrollbar-width: thin; }
+.fstrip-inner { position: relative; display: flex; gap: 4px; width: max-content; }
+.fsthumb { flex: none; width: 84px; border-radius: 8px; overflow: hidden; border: 2px solid var(--line); background: var(--surface-2); padding: 0; }
+.fsthumb img { display: block; width: 100%; aspect-ratio: 16/10; object-fit: cover; background: #000; }
+.fsthumb span { display: block; font-size: 10px; color: var(--text-2); padding: 2px 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.fsthumb.on { border-color: var(--accent); }
+.fsthumb.on span { color: var(--accent); font-weight: 700; }
+.fsph { position: absolute; top: 0; bottom: 18px; width: 2px; background: #e5484d; z-index: 2; pointer-events: none; box-shadow: 0 0 5px rgba(229,72,77,.9); }
+.fsskel { flex: none; height: 74px; border-radius: 8px; background: linear-gradient(100deg, var(--surface-2) 40%, var(--surface) 50%, var(--surface-2) 60%); background-size: 200% 100%; animation: fssk 1.2s infinite; }
+@keyframes fssk { to { background-position: -200% 0; } }
+.fs-step { display: flex; align-items: center; gap: 6px; margin: 8px 0 10px; }
+.fs-step .fscur { flex: 1; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; font-size: var(--fs-s); }
+.fs-step button { min-height: 36px; min-width: 54px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-2); font-variant-numeric: tabular-nums; font-size: var(--fs-s); }
+.fscur2 { min-width: 64px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: var(--r-s); padding: 7px 8px; background: var(--surface-2); font-size: var(--fs-s); }
+
+/* --- Panel potong video --- */
+.trimrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.trimrow .trimlab { width: 52px; font-size: var(--fs-xs); color: var(--text-2); text-transform: uppercase; letter-spacing: .06em; }
+.trimrow > button:not(.btn) { min-height: 36px; min-width: 48px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-2); font-variant-numeric: tabular-nums; font-size: var(--fs-s); }
+.trimwarn { font-size: var(--fs-xs); color: var(--text-2); border-left: 3px solid var(--warn); padding: 4px 0 4px 10px; margin-top: 10px; }
+
+/* --- Tema tampilan kamera (kosmetik; FOCAS = bawaan, tanpa override) --- */
+/* Minimal: ala kamera iPhone — bilah mengapung gelap, rana putih. */
+.cam[data-camtheme='minimal'] .controls { margin: 0 10px 10px; border-radius: 18px; background: rgba(12,12,12,.94); border: 1px solid rgba(255,255,255,.16); }
+.cam[data-camtheme='minimal'] .infobar { background: rgba(12,12,12,.94); }
+.cam[data-camtheme='minimal'] .shutter { border: 3px solid #fff; }
+.cam[data-camtheme='minimal'] .shutter::after { background: #fff; }
+.cam[data-camtheme='minimal'] .shutter.vid::after { background: #e5484d; }
+.cam[data-camtheme='minimal'] .shutter.rec { border-color: #e5484d; }
+.cam[data-camtheme='minimal'] .modepill { background: rgba(0,0,0,.5); border-color: rgba(255,255,255,.32); }
+.cam[data-camtheme='minimal'] .modepill button { min-height: 30px; padding: 0 14px; font-weight: 600; }
+/* DSLR: ala LCD kamera — huruf monospace amber di panel gelap. */
+.cam[data-camtheme='dslr'] .modepill { border-radius: 6px; }
+.cam[data-camtheme='dslr'] .modepill button { font-family: var(--mono, monospace); letter-spacing: .1em; }
+.cam[data-camtheme='dslr'] .recpill { border-radius: 6px; font-family: var(--mono, monospace); }
+.cam[data-camtheme='dslr'] .infobar { background: #101010; font-family: var(--mono, monospace); color: #ffb454; }
+.cam[data-camtheme='dslr'] .infobar b { color: #ffd9a0; }
+.cam[data-camtheme='dslr'] .controls { border-top: 2px solid #ffb454; }
+.cam[data-camtheme='dslr'] .shutter { border: 5px solid #ffb454; }
+/* Lumix: aksen biru camcorder klasik. */
+.cam[data-camtheme='lumix'] { --accent: #4CC2FF; --accent-fill: #4CC2FF; --on-accent: #04263C; }
+.cam[data-camtheme='lumix'] .controls { background: #10141A; border-top: 1px solid #24425C; }
+.cam[data-camtheme='lumix'] .infobar { background: #10141A; }
+.cam[data-camtheme='lumix'] .shutter::after { background: #4CC2FF; }
+.cam[data-camtheme='lumix'] .brand i { background: #4CC2FF; }
+
+/* ===== R20: Suara & audio ===== */
+/* (Blok idempoten — hanya ditambahkan sekali oleh blok kirim-an R20.) */
+
+/* Kartu audio di kisi galeri (tanpa thumbnail — permukaan kalem + tanda nada) */
+.cell.audcell { background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
+.audmark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 26px; line-height: 1; color: var(--text-2); pointer-events: none; opacity: .92; }
+
+/* Pemutar audio di modal Detail */
+.daud { width: 100%; margin: 6px 0 2px; }
+
+/* Pemutar audio di layar Beri nama */
+.rev-media audio { width: 100%; }
+
+/* Modal perekam audio */
+.arec { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-top: 12px; }
+.arec-time { display: flex; align-items: center; gap: 10px; font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+.arec-dot { width: 12px; height: 12px; border-radius: 50%; background: #e5484d; animation: arecblink 1.1s infinite; }
+@keyframes arecblink { 50% { opacity: .25; } }
+.arec-btn { width: 78px; height: 78px; border-radius: 50%; border: 0; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: transform .08s; }
+.arec-btn:active { transform: scale(.94); }
+.arec-btn.stop { width: 64px; height: 64px; background: #e5484d; color: #fff; }
+.arec-prev { width: 100%; }
+
+/* ===== R22: folder galeri (mode Folder) ===== */
+/* (Blok idempoten — hanya ditambahkan sekali oleh blok kirim-an R22.) */
+
+/* Breadcrumb lokasi folder */
+.fbrowse { padding: 8px 12px 0; }
+.fcrumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; min-height: 34px; }
+.fcrumbseg { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.fcrumb { min-height: calc(30px * var(--ui-k)); padding: 0 8px; border-radius: var(--r-m); font-size: var(--fs-s); font-weight: 600; color: var(--text-2); max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fcrumb:active { background: var(--line); }
+.fcrumb.cur { color: var(--text); font-weight: 700; }
+.fsep { color: var(--text-3); display: inline-flex; }
+
+/* Kisi kartu folder — R57: kartu MENDATAR, minmax lebih lebar supaya nama
+   + jumlah item muat satu baris di samping ikon. */
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 8px; margin-top: 8px; }
+.fcard { border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); display: flex; flex-direction: column; overflow: hidden; }
+/* R57 (permintaan staf iPhone SE): nama & jumlah item di KANAN ikon folder,
+   satu baris + elipsis (…) bila melebihi lebar kartu. */
+.fcard-main { padding: 10px; display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 0; color: var(--text); text-align: left; }
+.fcard-main:active { background: var(--surface-2); }
+.ftxt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.fname { font-weight: 700; font-size: var(--fs-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fmeta { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fbtns { display: flex; border-top: 1px solid var(--line); }
+.fbtns .icon-btn { flex: 1; width: auto; height: 38px; border-radius: 0; }
+
+/* Slider kepadatan kisi */
+.fslider { display: flex; align-items: center; gap: 10px; }
+.fslider input[type='range'] { flex: 1; accent-color: var(--accent); }
+.fcolnum { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+/* ===== R23: salin/tempel fisik + tarik-lepas ===== */
+/* (Blok idempoten — hanya ditambahkan sekali oleh blok kirim-an R23.) */
+
+/* Pembungkus sel foto (titik tekan untuk menyeret — hanya aktif di mode Folder) */
+.celldragwrap { width: 100%; height: 100%; }
+
+/* Selama menyeret: foto di bawah jari tidak bisa diklik/di-hover */
+body.r23-dragging { user-select: none; -webkit-user-select: none; }
+body.r23-dragging .cell { pointer-events: none; }
+
+/* Hantu seret yang mengikuti jari/kursor */
+.r23-dragghost { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: var(--fs-s); font-weight: 700; box-shadow: 0 8px 22px rgba(0,0,0,.35); opacity: .95; will-change: transform; }
+
+/* Titik jatuh: kartu folder + remah jalur (breadcrumb) */
+.drop-hint { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.drop-over { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }
+.fcrumb.drop-over { background: var(--accent); color: var(--on-accent); }
+
+/* Chip papan salin melayang (kanan bawah) */
+.r23-clipchip { position: fixed; right: 12px; bottom: calc(78px + var(--safe-b, 0px)); z-index: 40; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-m); background: var(--surface); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.3); max-width: min(92vw, 340px); }
+.r23-clipinfo { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.r23-clipinfo b { font-size: var(--fs-s); }
+.r23-clipdest { font-size: var(--fs-xs); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* ===== R24: potong latar (cutout AI di perangkat) ===== */
+/* (Blok idempoten — hanya ditambahkan sekali oleh blok kirim-an R24 BLOK 2.) */
+
+/* Chip pilihan model yang sedang tidak tersedia (cth. BiRefNet tanpa WebGPU) */
+.chip:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ===== R29: overhau UI/UX seluler ===== */
+/* (1) Baris atas galeri lebih ringkas di HP — foto tidak terdesak ke bawah.
+      R48: tinggi tombol/chip sekarang mengikuti skala tampilan (var --ui-k). */
+@media (max-width: 959.98px) {
+  .chips-row { padding: 5px 10px; gap: 5px; }
+  .chips-row .chip { min-height: calc(28px * var(--ui-k)); padding: 0 8px; font-size: 11.5px; gap: 4px; }
+  .tabs button { min-height: calc(38px * var(--ui-k)); padding: 0 11px; font-size: var(--fs-xs); }
+  .gsearch { padding: 6px 10px; }
+  .fbar { padding: 5px 10px; }
+  .fbar .btn { min-height: calc(38px * var(--ui-k)); padding: 0 10px; }
+  .fgrid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 6px; }
+  .fcard-main { padding: 8px; gap: 8px; }
+  .empty { padding: 22px 12px; }
+}
+
+/* (2) Folder sebagai baris ringkas ala Explorer/Finder */
+.frows { display: flex; flex-direction: column; margin-top: 6px; border-top: 1px solid var(--line); }
+.frow { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.frow.drop-hint { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.frow.drop-over { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface-2); }
+.frow-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 2px; text-align: left; color: var(--text); }
+.frow-main:active { background: var(--surface-2); }
+.frow-name { font-weight: 600; font-size: var(--fs-s); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frow-meta { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
+.frow-chev { color: var(--text-3); flex: none; }
+.frow .icon-btn { width: 36px; height: 38px; flex: none; color: var(--text-2); }
+
+/* (3) Dialog ringkas di tengah (pengganti alert/confirm browser + modal form kecil) */
+.dlg-modal { align-items: center; justify-content: center; padding: 22px; }
+.dlg-modal .sheet.dlg { width: auto; min-width: min(92vw, 330px); max-width: 430px; max-height: 84dvh; padding: 16px; border-radius: var(--r-m); }
+@media (min-width: 960px) { .dlg-modal .sheet.dlg { animation: slPop .22s cubic-bezier(.2, .8, .3, 1); } }
+.dlg .chip { min-height: 27px; padding: 0 8px; font-size: 11.5px; }
+.dlg-card { width: min(92vw, 380px); background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px 16px 14px; box-shadow: 0 18px 50px rgba(0,0,0,.45); animation: slPop .2s cubic-bezier(.2, .8, .3, 1); }
+.dlg-title { font-size: var(--fs-m); font-weight: 800; margin: 0 0 6px; }
+.dlg-msg { font-size: var(--fs-s); color: var(--text-2); margin: 0 0 14px; white-space: pre-line; line-height: 1.5; }
+.dlg-input { margin-bottom: 14px; }
+.dlg-btns { display: flex; gap: 8px; }
+.dlg-btns .btn { flex: 1; min-height: calc(42px * var(--ui-k)); }
+.dlg-btns .btn.dlg-danger { background: #e5484d; color: #fff; border-color: transparent; font-weight: 700; }
+
+/* (4) Navigasi bawah 4 tombol (HP/tablet) — PC tetap Sidebar. R48: Pengaturan
+   pindah ke sheet Lainnya (menu jarang dipakai); tombol lebih tinggi & teks
+   label lebih besar, semuanya ikut skala tampilan. */
+.bnav { display: flex; align-items: stretch; min-height: calc(62px * var(--ui-k)); padding: 2px 4px calc(2px + var(--safe-b)); background: var(--surface); border-top: 1px solid var(--line); z-index: var(--z-bar); }
+.bnav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--text-2); font-size: calc(11.5px * var(--ui-k)); font-weight: 600; border-radius: var(--r-m); padding: 4px 0; }
+.bnav-item .bnav-ic { display: grid; place-items: center; min-height: calc(26px * var(--ui-k)); }
+.bnav-item.sel { color: var(--accent); }
+.bnav-item:active { background: var(--line); }
+@media (min-width: 960px) { .bnav { display: none; } }
+
+/* Banner saran pasang-aplikasi (di atas navigasi bawah) */
+.pwabanner { display: flex; align-items: center; gap: 10px; margin: 0 10px 6px; padding: 9px 12px; border-radius: var(--r-m); background: var(--surface-2); border: 1px solid var(--line); font-size: var(--fs-s); animation: slDrop .24s ease-out; }
+.pwabanner .hint { margin: 0; }
+
+/* (5) UI1: Lanskap HP — navigasi bawah TETAP tampil, tapi ramping & ikon-saja.
+   Dulu: rail ikon 58px di sisi kiri (menu Lainnya jadi TAK TERJANGKAU —
+   Pengaturan/Keluar/Periksa pembaruan hilang di lanskap — dan rail memakan
+   lebar pratinjau). Kini: nav bawah setinggi ±46px penuh fungsi seperti di
+   potret; label disembunyikan, item terpilih diberi garis aksen bawah ikon.
+   Seluruh sisa tinggi layar tetap untuk konten. */
+@media (orientation: landscape) and (max-width: 959.98px) {
+  .app { flex-direction: column; padding-top: var(--safe-t); }
+  .app .screen { min-width: 0; }
+  .sidebar { display: none; }
+  .bnav { display: flex; align-items: stretch; min-height: calc(46px * var(--ui-k)); padding: 2px 6px calc(2px + var(--safe-b)); }
+  .bnav-item { flex-direction: row; align-items: center; justify-content: center; gap: 7px; padding: 0 16px; }
+  .bnav-item .bnav-ic { min-height: 22px; }
+  .bnav-item > span:not(.bnav-ic) { display: none; }
+  .bnav-item.sel .bnav-ic { position: relative; }
+  .bnav-item.sel .bnav-ic::after { content: ''; position: absolute; left: 50%; transform: translateX(-50%); bottom: -4px; width: 16px; height: 3px; border-radius: 2px; background: var(--accent); }
+  /* toast & chip papan-salin tidak menutupi nav ramping */
+  .toast-wrap { bottom: calc(52px * var(--ui-k) + var(--safe-b)); }
+  .r23-clipchip { bottom: calc(118px * var(--ui-k) + var(--safe-b, 0px)); }
+  /* sheet tak lagi menempel dasar layar pendek — jadi kartu tengah yang bisa digulir */
+  .modal { align-items: center; padding: 14px; }
+  .modal .sheet { width: min(600px, 100%); border-radius: var(--r-m); }
+}
+
+/* (6) Rana kamera TEPAT di tengah (absolut) + thumbnail galeri lebih kecil */
+.controls { display: flex; justify-content: space-between; position: relative; }
+.shutter-wrap { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 2; }
+@media (orientation: landscape) { .shutter-wrap { bottom: calc(10px + var(--safe-b)); } }
+@media (min-width: 960px) { .shutter-wrap { bottom: 18px; } }
+.thumb-btn { width: calc(40px * var(--ui-k)); height: calc(40px * var(--ui-k)); }
+
+/* (7) Stepper kepadatan kisi (+/-) */
+.colstep { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; background: var(--surface-2); }
+.colstep button { min-width: calc(34px * var(--ui-k)); min-height: calc(34px * var(--ui-k)); font-size: 17px; font-weight: 700; color: var(--text-2); }
+.colstep button:disabled { opacity: .35; }
+.colstep .colstep-n { min-width: calc(42px * var(--ui-k)); min-height: calc(34px * var(--ui-k)); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+
+/* (8) Mode tampilan Rincian (thumbnail besar + info per baris) */
+.dscroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.drow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: calc(74px * var(--ui-k)); padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; }
+.drow:active, .drow.drow-sel { background: var(--surface-2); }
+.drow-thumb { width: calc(56px * var(--ui-k)); height: calc(56px * var(--ui-k)); border-radius: 8px; object-fit: cover; background: var(--surface-2); flex: none; display: block; }
+.drow-ph { display: grid; place-items: center; color: var(--text-2); font-size: 20px; }
+.drow-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.drow-name { font-size: var(--fs-s); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drow-sub { font-size: var(--fs-xs); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drow .selcheck { position: static; flex: none; }
+.drow .tchip { flex: none; }
+
+/* (9) Toast & chip papan salin tidak menabrak navigasi bawah (tinggi nav ikut skala) */
+@media (max-width: 959.98px) and (orientation: portrait) {
+  .toast-wrap { bottom: calc(66px * var(--ui-k) + var(--safe-b)); }
+  .r23-clipchip { bottom: calc(132px * var(--ui-k) + var(--safe-b, 0px)); }
+}
+
+
+/* ---- R30: korpus teks OCR — tanda "terindeks" + panel/dialog terkait ---- */
+.ocrmark { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; font-size: 9px; font-weight: 700; letter-spacing: .2px; pointer-events: none; }
+.ocr-ic { color: var(--text-2); vertical-align: -1px; margin-right: 3px; }
+.ocr-chip { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; width: fit-content; margin-top: 3px; }
+.ocr-saved { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: var(--fs-xs); color: var(--ok); font-weight: 600; }
+.ocr-saved svg { flex: none; }
+/* ---- R31: indeks pHash — tanda foto kembar (badge xN, ikon, chip, panel) ---- */
+.twinmark { position: absolute; top: 6px; left: 6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 999px; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 9px; font-weight: 700; pointer-events: none; z-index: 2; }
+.twin-ic { color: var(--text-2); vertical-align: -1px; margin-right: 3px; }
+.twin-chip { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; width: fit-content; margin-top: 3px; }
+.twin-peer { display: inline-block; font-size: var(--fs-xs); color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; margin: 6px 4px 0 0; }
+
+
+/* ---- R32: label pintar — chip & tag label (filter baris, detail, saran) ---- */
+.sl-chip { display: inline-flex; align-items: center; gap: 3px; font-size: var(--fs-xs); color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; width: fit-content; margin-top: 3px; }
+.sl-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.sl-tag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; cursor: default; }
+button.sl-tag { cursor: pointer; }
+.sl-tag.sel, button.sl-tag.sel { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.sl-sim { font-size: 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.sl-tag.sel .sl-sim, button.sl-tag.sel .sl-sim { color: var(--accent); }
+/* ================= R33: dasbor penyimpanan (rincian lokal) ================= */
+.sd-list { margin-top: 10px; }
+.sd-row { padding: 8px 0 12px; border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
+.sd-row:last-child { border: 0; }
+.sd-l { display: inline-block; max-width: 58%; }
+.sd-n { color: var(--text-2); margin-left: 8px; font-variant-numeric: tabular-nums; }
+.sd-b { float: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sd-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; clear: both; }
+.sd-bar i { display: block; height: 100%; background: var(--accent); transition: width .45s cubic-bezier(.2, .8, .3, 1); }
+
+/* ================= R35: saklar modul AI (Pengaturan → Penyimpanan → Modul AI) ================= */
+.ai-list { margin-top: 10px; }
+.ai-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ai-row:last-child { border: 0; }
+.ai-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ai-txt b { font-size: var(--fs-s); }
+.ai-desc { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; }
+.ai-row input[type='checkbox'] { flex: none; }
+
+
+/* ===== R36: tombol tutup X + Esc global + ikon info ===== */
+/* X bulat kanan-atas layar — untuk overlay TANPA tombol tutup sendiri
+   (Detail foto/video/audio, Rekam audio, Urutkan). Selalu terlihat walau
+   sheet digulir. Esc menutup overlay teratas (mesin di Dialog.tsx). */
+.mx { position: fixed; top: calc(var(--safe-t) + 10px); right: 10px; z-index: 2; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255,255,255,.45); background: rgba(0,0,0,.62); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; padding: 0; backdrop-filter: blur(3px); }
+.mx:hover { background: rgba(0,0,0,.82); }
+.mx:active { transform: scale(.94); }
+/* X kecil di pojok kartu dialog (appAlert/appConfirm/appPrompt) */
+.dlg-card { position: relative; }
+.dlg-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 0; background: transparent; color: var(--text-2); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; }
+.dlg-x:hover { background: var(--surface-2); color: var(--text); }
+.dlg-title, .dlg-msg { padding-right: 26px; }
+/* Ikon info — penjelasan panjang (>= 2 kalimat) ada di balik ikon ini */
+.idot { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-left: 6px; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--text-2); cursor: pointer; padding: 0; vertical-align: -4px; }
+.idot:hover { color: var(--accent); border-color: var(--accent); }
+
+
+/* ---- R37: lanskap HP — rana & kontrol kamera pindah ke SISI KANAN ----
+   Jempol kanan menggapai rana tanpa menutupi bidangan; tombol kamera jadi
+   kolom pil di sisi dalam rana; tombol sekunder jadi pil kolom di kiri;
+   bilah info langsing kembali tampil; banner menghindari kedua kolom.
+   Hanya lanskap HP/tablet (lebar <960px) — potret & desktop tak berubah. */
+@media (orientation: landscape) and (max-width: 959.98px) {
+  .r37land { --r37-land: 1; } /* penanda build R37 (tak dipakai elemen mana pun) */
+  /* wadah kontrol: selebar layar, anak diposisikan manual, ketukan tembus ke pratinjau */
+  .cam .controls { left: 0; right: 0; top: 0; bottom: 0; display: block; padding: 0; background: none; border-top: 0; pointer-events: none; }
+  .cam[data-camtheme='minimal'] .controls,
+  .cam[data-camtheme='lumix'] .controls { margin: 0; border: 0; border-radius: 0; background: none; }
+  .cam[data-camtheme='dslr'] .controls { border-top: 0; background: none; }
+  /* tombol sekunder (galeri / daftar anak / remote) — pil kolom kiri-tengah */
+  .cam .controls .side { position: absolute; left: calc(10px + env(safe-area-inset-left, 0px)); top: 50%; transform: translateY(-50%); flex-direction: column; justify-content: center; pointer-events: auto; background: rgba(0,0,0,.45); border-radius: 999px; padding: 7px 4px; }
+  /* tombol kamera (lampu / grid / ganti kamera) — pil kolom di sisi dalam rana */
+  .cam .controls .side.r { position: absolute; right: calc(112px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); flex-direction: column; justify-content: center; pointer-events: auto; background: rgba(0,0,0,.45); border-radius: 999px; padding: 7px 4px; }
+  /* rana: tepi kanan, tengah vertikal */
+  .cam .shutter-wrap { position: absolute; left: auto; right: calc(12px + env(safe-area-inset-right, 0px)); top: 50%; bottom: auto; transform: translate(0, -50%); }
+  /* bilah info kembali tampil (langsing) */
+  .cam .infobar { display: flex; min-height: 24px; padding: 2px 12px calc(2px + var(--safe-b)); }
+  /* banner menunggu-nama & anak-berikutnya menghindari kedua kolom */
+  .cam .draft-banner, .cam .next-banner { left: 64px; right: 170px; }
+}
+
+/* ---- R39: editor foto lengkap (modal Sunting foto) ----
+   Panggung pratinjau: kanvas + overlay pangkas interaktif (pointer = mouse &
+   sentuh). Kotak pangkas = garis aksen + garis bantu sepertiga + 8 pegangan;
+   luar kotak digelapkan lewat bayangan besar (satu div, tanpa 4 masker). */
+.pe-stage { position: relative; width: 100%; margin-top: 10px; display: grid; place-items: center; background: #000; border-radius: var(--r-s); overflow: hidden; }
+.pe-stage canvas { display: block; border-radius: var(--r-s); }
+.pe-ov { position: absolute; touch-action: none; cursor: grab; }
+.pe-ov:active { cursor: grabbing; }
+.pe-mask { position: absolute; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0,0,0,.55); }
+.pe-rect { position: absolute; pointer-events: none; border: 1.5px solid var(--accent); }
+.pe-gv, .pe-gh { position: absolute; background: rgba(255,255,255,.4); pointer-events: none; }
+.pe-gv { top: 0; bottom: 0; width: 1px; } .pe-gh { left: 0; right: 0; height: 1px; }
+.pe-h { position: absolute; width: 14px; height: 14px; background: #fff; border: 1.5px solid var(--accent); border-radius: 3px; box-sizing: border-box; pointer-events: none; }
+.pe-h.nw, .pe-h.se { cursor: nwse-resize; } .pe-h.ne, .pe-h.sw { cursor: nesw-resize; }
+.pe-h.n, .pe-h.s { cursor: ns-resize; } .pe-h.e, .pe-h.w { cursor: ew-resize; }
+.pe-tag { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.7); color: #fff; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .08em; padding: 3px 9px; border-radius: 999px; }
+.pe-lab { display: flex; justify-content: space-between; font-size: var(--fs-xs); color: var(--text-2); margin: 8px 0 2px; }
+.pe-lab b { color: var(--text); }
+.pe-rng { width: 100%; accent-color: var(--accent); margin: 0; }
+
+/* ===================== R50: favorit + anti-dobel (idempoten) ===================== */
+.starmark { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 999px; background: rgba(0,0,0,.55); color: #ffb400; display: grid; place-items: center; font-size: 12px; pointer-events: none; z-index: 2; }
+.tstar { color: #ffb400; }
+.dup-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--r-m); }
+.dup-banner b { flex: 1 1 auto; }
+.dup-banner .hint { flex-basis: 100%; margin: 0; }
+.dup-modal { display: flex; flex-direction: column; gap: 8px; }
+.dup-compare { display: flex; gap: 12px; }
+.dup-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.dup-side img, .dup-peer img { width: 100%; border-radius: 8px; display: block; }
+.dup-peer { margin-bottom: 8px; }
+.dup-ph { display: grid; place-items: center; min-height: 90px; color: var(--text-2); }
+@media (max-width: 640px) { .dup-compare { flex-direction: column; } }
+
+/* ---- R51: peringatan kuota - meter kuning >= 80%, merah >= 95% (dasbor + tabel admin) ---- */
+.meter.warn div { background: var(--warn); }
+.meter.err div { background: var(--err); }
+
+/* ===================== UI1 (v2.50): PC dirapikan + galeri ringkas =====================
+   (A) PC (>=960px): konten tidak lagi melebar tak berbatas sampai tepi monitor —
+       dibatasi 1120px & dipusatkan; isi gulir 1000px; pratinjau ulas lebih besar;
+       saran pasang-PWA disembunyikan (itu untuk HP; di PC dia bisa muncul sebagai
+       kartu nyempil di kanan). Sidebar dipoles: item terpilih diberi garis aksen. */
+@media (min-width: 960px) {
+  .screen { max-width: 1120px; margin-inline: auto; width: 100%; }
+  .screen .scroll, .screen .tscroll, .screen .dscroll { width: 100%; max-width: 1000px; margin-inline: auto; }
+  .screen .scroll { padding: 20px 24px 32px; }
+  .rev-media img, .rev-media video { max-height: min(56dvh, 560px); }
+  .pwabanner { display: none; }
+  .sidebar { width: 232px; padding: 16px 12px; }
+  .sidebar .brand { padding: 2px 12px 14px; }
+  .snav { border-radius: 10px; position: relative; }
+  .snav.sel::before { content: ''; position: absolute; left: -12px; top: 50%; transform: translateY(-50%); width: 3px; height: 55%; border-radius: 0 3px 3px 0; background: var(--accent); }
+}
+/* pintasan Admin di sidebar PC (UI1) — selalu hijau lembut agar mudah dikenali */
+.snav-admin:hover { background: var(--surface-2); color: var(--ok); }
+
+/* (B) Tombol IKON-SAJA di baris aksi galeri (UI1): lebih ringkas, keterangan
+       pindah ke tooltip + label aksesibilitas. Titik aksen = jumlah saringan
+       aktif; tanda kecil naik/turun = arah urutan. */
+.fbar-ic .btn { position: relative; min-height: calc(42px * var(--ui-k)); padding: 0 11px; }
+.fbar-ic .btn[data-dir]::after { content: '↓'; font-size: 9.5px; font-weight: 800; color: var(--text-2); margin-left: -4px; align-self: flex-start; margin-top: 4px; }
+.fbar-ic .btn[data-dir='asc']::after { content: '↑'; }
+.fbdot { position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; font-style: normal; display: grid; place-items: center; line-height: 1; pointer-events: none; }
+
+/* ===== R55: Ruang Kendali (laptop) — tile CCTV + form + tombol JEPRET + strip pratinjau ===== */
+.rk { width: 100%; max-width: 1180px; margin: 0 auto; padding: 18px 20px 32px; }
+.rk-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.rk-title { display: flex; align-items: center; gap: 9px; font-size: var(--fs-l); font-weight: 800; margin: 0 0 3px; }
+.rk-pill { position: static; animation: none; }
+.rk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .rk-grid { grid-template-columns: 1fr; } }
+.rk-view { position: relative; padding: 0; overflow: hidden; background: #000; min-height: 280px; display: grid; place-items: center; }
+.rk-view video, .rk-view img { width: 100%; max-height: min(58vh, 540px); object-fit: contain; display: block; background: #000; }
+.rk-badge { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(0,0,0,.72); color: #fff; font-size: var(--fs-xs); font-weight: 700; letter-spacing: .05em; border: 1px solid rgba(255,255,255,.18); z-index: 2; }
+.rk-noview { display: grid; place-items: center; gap: 12px; padding: 48px 28px; text-align: center; color: var(--text-2); }
+.rk-nv-t { font-weight: 700; color: var(--text); margin: 0; }
+.rk-nv-hint { max-width: 420px; }
+.rk-jepret { width: 100%; min-height: calc(64px * var(--ui-k)); font-size: var(--fs-l); font-weight: 800; letter-spacing: .14em; }
+.rk-jepret-hint { margin-top: 10px; }
+.rk-shots { margin-top: 16px; }
+.rk-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+.rk-shot { aspect-ratio: 1; border-radius: var(--r-s); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); display: grid; place-items: center; }
+.rk-shot img { width: 100%; height: 100%; object-fit: cover; }
+.rk-shot.none { opacity: .55; }
+.rk-shot-none { font-weight: 800; color: var(--text-3); font-size: var(--fs-l); }
+.rk-spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line); border-top-color: var(--accent); animation: rkRot 1s linear infinite; }
+@keyframes rkRot { to { transform: rotate(360deg); } }
+
+/* Tombol ikon-saja (bar aksi seleksi & detail galeri) — teks pindah ke title/aria-label. */
+.btn.ico { min-height: calc(38px * var(--ui-k)); min-width: calc(38px * var(--ui-k)); padding: 0; gap: 0; }
+.btn.ico:disabled { opacity: .45; }
+/* Sunting foto — slider luruskan + perbaikan warna jadi 2 kolom (lebih ringkas). */
+.pe-grid2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.pe-grid2 > div:only-child { grid-column: 1 / -1; }
+
+/* R56: wave form real-time — rekaman suara (modal mic).
+   R57: gelombang kini bergaya TIMELINE (mengalir kanan→kiri); pil perekaman
+   video diganti meter puncak (lihat .peakmet di bawah). */
+.arec-wave { width: 100%; height: 64px; display: block; margin: 10px 0 4px; border-radius: var(--r-m); background: var(--surface-2); }
+
+/* ===== R57: rapikan UI (masukan staf) ===== */
+/* Meter puncak L/R saat merekam video — semi-transparan, pojok kiri bawah
+   frame, hijau→kuning→merah + label MONO / L R (digambar di kanvas). */
+.peakmet { position: absolute; left: 10px; bottom: 12px; width: 138px; height: 40px; pointer-events: none; z-index: 4; background: rgba(0,0,0,.42); border-radius: 9px; border: 1px solid rgba(255,255,255,.16); }
+
+/* Kepala modal Detail: nama file paling atas + tombol info (i) + panah ‹ › */
+.dhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.dhead .dfname { flex: 1; min-width: 0; font-size: var(--fs-m); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dhead .icon-btn { flex: 0 0 auto; }
+.dnav { flex: 0 0 auto; width: calc(36px * var(--ui-k)); height: calc(36px * var(--ui-k)); display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); }
+.dnav:active { background: var(--surface-2); }
+.dnav:disabled { opacity: .3; }
+
+/* Media di modal Detail — usap horizontal utk pindah item (vertikal tetap scroll) */
+.dmedia { touch-action: pan-y; }
+
+/* Foto: editor + unduh 2 kolom (permintaan staf) */
+.dtwo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+
+/* Video/audio: strip alat ikon ringkas (akordeon — satu panel terbuka) */
+.dtools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+
+/* Rincian item (di balik tombol i) */
+.dinfo { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 10px; }
+
+/* Folder di layar kecil: daftar folder bisa DIGULIR sendiri supaya tidak
+   mendorong foto ke luar layar (permintaan staf iPhone SE). */
+@media (max-width: 560px) {
+  .fbrowse .fgrid, .fbrowse .frows { max-height: 46vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+}
+
+/* R58: perbaikan video iPhone — lencana format video (WebM tak bisa diputar di
+   iPhone/iPad; MP4 aman). WebM = amber (peringatan), MP4 = hijau lembut. */
+.vfmt { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .04em; line-height: 1.6; white-space: nowrap; }
+.vfmt.mp4 { background: rgba(52, 199, 89, .16); color: #1e8e3e; }
+.vfmt.webm { background: rgba(255, 214, 10, .22); color: #8a5a00; }
+.vfmt.oncell { position: absolute; top: 7px; left: 33px; z-index: 1; box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); }
+.td .vfmt, .tfile .vfmt { font-size: 9px; padding: 0 5px; margin-right: 4px; vertical-align: 1px; }
+.dhead .vfmt { flex: 0 0 auto; }
+
+/* R58: catatan WebM di bawah media Detail — jujur: tak bisa diputar di iPhone,
+   arah solusi jelas (konversi di sini / di perangkat lain). */
+.webm-note { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 8px 11px; border-radius: 10px; background: rgba(255, 214, 10, .12); color: #8a5a00; font-size: var(--fs-s); line-height: 1.5; }
+.webm-note svg { flex: 0 0 auto; margin-top: 2px; }
+
+/* R59: Quick Look — pratinjau besar hasil TAHAN kartu foto ±0,4 dtk.
+   Layar penuh gelap; lepas jari = tutup; tahan 1 dtk = menu konteks. */
+.qlk { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px 14px calc(16px + var(--safe-b, 0px)); animation: qlkIn .16s ease-out; }
+.qlk-img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; border-radius: 6px; }
+.qlk-load { display: flex; align-items: center; gap: 8px; color: #fff; opacity: .75; font-size: var(--fs-s); }
+.qlk-cap { display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 100%; text-align: center; color: #fff; }
+.qlk-name { font-size: var(--fs-m); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qlk-sub { font-size: var(--fs-xs); opacity: .8; }
+.qlk-hint { font-size: var(--fs-xs); opacity: .55; margin-top: 4px; }
+@keyframes qlkIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* R59: catatan folder — strip di bawah bar alat folder (ketuk utk sunting) +
+   penanda kecil di kartu/baris folder yang punya catatan. */
+.fnote { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 0 0 8px; padding: 8px 11px; border-radius: 10px; background: rgba(127, 127, 127, .13); border: 1px dashed var(--line); color: var(--text-1); font-size: var(--fs-s); line-height: 1.45; text-align: left; }
+.fnote-txt { flex: 1; min-width: 0; word-break: break-word; white-space: pre-line; }
+.fnote svg { flex: 0 0 auto; margin-top: 2px; opacity: .75; }
+.fnote-ic { vertical-align: -1.5px; opacity: .7; }
+textarea.input { height: auto; min-height: 92px; padding: 8px var(--sp-3); resize: vertical; line-height: 1.45; }
+
+/* ===== R60: dual pane galeri (PC / tablet mendatar, ≥960px) =====
+   Detail foto jadi PANEL KANAN yang menempel (bukan kartu di tengah): kiri
+   tetap kisi/daftar galeri yang hidup — klik kartu lain = item di panel
+   kanan langsung berganti, panah ‹ › tetap jalan. Kartu yang sedang
+   terbuka disorot. HP & tablet tegak tak berubah (modal penuh seperti biasa). */
+@media (min-width: 960px) {
+  :root { --dp-w: clamp(340px, 36vw, 520px); }
+  /* isi galeri digeser keluar dari balik panel kanan (bar alat ikut menyusut) */
+  .screen.dp-open { padding-right: var(--dp-w); }
+  /* chip papan-salin (fixed kanan-bawah) ikut digeser agar tombolnya tak tersembunyi panel */
+  .screen.dp-open .r23-clipchip { right: calc(12px + var(--dp-w)); }
+  /* panel kanan: modal jadi pane menempel + garis pemisah + bayangan kiri */
+  .modal.dp { left: auto; right: 0; width: var(--dp-w); align-items: stretch; justify-content: flex-end; padding: 0; background: var(--surface); border-left: 1px solid var(--line); box-shadow: -14px 0 34px rgba(0, 0, 0, .3); animation: dpIn .18s ease-out; }
+  .modal.dp .sheet { width: 100%; min-width: 0; max-width: none; height: 100%; max-height: none; border-radius: 0; animation: none; }
+}
+@keyframes dpIn { from { transform: translateX(26px); opacity: 0; } to { transform: none; opacity: 1; } }
+/* penanda item yang sedang terbuka di panel kanan (kisi / baris tabel / baris rincian) */
+.cell.dp-on { outline: 2px solid var(--accent); outline-offset: -2px; }
+tr.dp-on { box-shadow: inset 3px 0 0 var(--accent); background: var(--surface-2); }
+.drow.dp-on { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ===== R61: rasa native + zoom gestural media Detail =====
+   (1) Zoom halaman browser dimatikan global: meta viewport (index.html) +
+       pan-x pan-y di bawah = GULIR tetap jalan, cubitan & ketuk-dua-kali
+       browser MATI (iOS Safari 13+ juga patuh). Sabuk pengaman event
+       gesturestart/ctrl+roda: src/lib/nativefeel.ts (main.tsx).
+   (2) Area media Detail = domain mesin zoom (src/lib/pinchzoom.ts):
+       panggung .dzst di-transform (origin 0 0 — matematika mesin), viewport
+       .dzvp memotong & menerima gesture. */
+html, body { touch-action: pan-x pan-y; overscroll-behavior-y: contain; }
+.dzvp { position: relative; touch-action: none; overflow: hidden; }
+.dzst { transform-origin: 0 0; will-change: transform; }
+.dzst img, .dzst video { display: block; }
+/* tombol zoom mengambang — pojok kanan-atas area media */
+.dzctl { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; z-index: 5; }
+.dzb { min-width: calc(32px * var(--ui-k)); height: calc(32px * var(--ui-k)); padding: 0 calc(8px * var(--ui-k)); display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); font-size: var(--fs-s); font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.dzb:active { background: var(--surface-2); }
+.dzlab.on { color: var(--accent); border-color: var(--accent); }
+
+/* ===== R62: keyboard dalam aplikasi (src/lib/kbd.ts) =====
+   Keyboard bawaan Android menyusutkan viewport -> UI bergeser saat mengetik.
+   Solusi: inputmode="none" (keyboard OS tak muncul) + papan tombol overlay
+   fixed di bawah -> viewport DIAM. Hanya perangkat sentuh (pointer coarse);
+   PC tetap keyboard fisik. Dua papan: TEKS (QWERTY/123/#+=) & PIN (angka).
+   z 90 = di atas modal (50) & Quick Look (80), di bawah menu konteks (9999). */
+.kbd { position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; display: flex; flex-direction: column; gap: calc(6px * var(--ui-k)); padding: calc(8px * var(--ui-k)) calc(6px * var(--ui-k)) calc(8px * var(--ui-k) + var(--safe-b, 0px)); background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -10px 30px rgba(0, 0, 0, .3); user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; animation: kbdIn .14s ease-out; }
+.kbd[hidden] { display: none; }
+@keyframes kbdIn { from { transform: translateY(101%); } to { transform: none; } }
+.kbdr { display: flex; gap: calc(5px * var(--ui-k)); }
+.kbdk { flex: 1 1 0; min-width: 0; height: calc(46px * var(--ui-k)); display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: calc(9px * var(--ui-k)); background: var(--surface-2); color: var(--text); border: 1px solid var(--line); font-family: var(--font); font-size: calc(17px * var(--ui-k)); font-weight: 500; line-height: 1; touch-action: manipulation; }
+.kbdk:active { background: var(--accent-fill); color: var(--on-accent); border-color: var(--accent-fill); }
+.kbdk.mod { flex: 1.5 1 0; color: var(--text-2); font-size: var(--fs-s); font-weight: 700; }
+.kbdk.mod.on { color: var(--accent); border-color: var(--accent); }
+.kbdk.space { flex: 5 1 0; color: var(--text-2); font-size: var(--fs-s); font-weight: 700; letter-spacing: .08em; }
+.kbdk.go { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+.kbdk.done { flex: 2 1 0; color: var(--text-2); font-size: var(--fs-s); font-weight: 700; }
+/* baris angka papan PIN: tombol lebih besar & tebal */
+.pinr .kbdk { height: calc(50px * var(--ui-k)); font-size: var(--fs-l); font-weight: 600; }
+
+/* ===== R63: gerbang perangkat — mode terbatas (src/lib/devicegate.ts) =====
+   Perangkat baru yang belum selesai diatur (nama sah + PWA terpasang):
+   galeri hanya THUMBNAIL KABUR (server menolak /content & semua rute tulis),
+   banner di atas layar menampilkan langkah yang kurang + hitung mundur
+   sesi tamu 3 menit. Kelas .gated dipasang di akar layar Galeri. */
+.gated .cell, .gated img { filter: blur(14px) saturate(.72); }
+.gated .cell { background-blend-mode: normal; }
+/* banner mode terbatas — di dalam kolom layar (di atas Bar), mendorong
+   konten turun; tidak menutupi apa pun, aman di HP & layar lebar (dual pane) */
+.gban { display: flex; flex-direction: column; gap: calc(6px * var(--ui-k)); padding: calc(10px * var(--ui-k)) calc(14px * var(--ui-k)); background: #3a2c10; color: #ffe9c2; border-bottom: 1px solid rgba(255, 210, 130, .35); font-size: var(--fs-s); }
+.gban b { color: #ffd286; }
+.gban ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: calc(4px * var(--ui-k)); }
+.gban li { display: flex; gap: calc(8px * var(--ui-k)); align-items: flex-start; line-height: 1.45; }
+.gban li i { flex: none; font-style: normal; font-weight: 800; color: #ffb84d; }
+.gban li.ok { color: #b6e2a1; }
+.gban li.ok i { color: #7fd65a; }
+.gban-foot { display: flex; align-items: center; justify-content: space-between; gap: calc(8px * var(--ui-k)); flex-wrap: wrap; }
+.gban-time { font-weight: 800; font-variant-numeric: tabular-nums; color: #ffd286; }
+.gban .btn { background: #ffd286; color: #3a2c10; border-color: transparent; font-weight: 700; }
+.gban .btn:active { background: #ffdf9e; }
+/* panel status gerbang di Pengaturan (Identitas perangkat) */
+.gpanel { border-color: rgba(255, 184, 77, .5); background: rgba(255, 184, 77, .07); display: flex; flex-direction: column; gap: calc(6px * var(--ui-k)); margin-top: calc(10px * var(--ui-k)); }
+
+/* ============================================================
+   R65: KUNCI ORIENTASI GALERI — HP/tablet mendatar (sentuh +
+   landscape) galeri ditutup kartu "putar ke tegak" (pola visual
+   .cam-msg: gelap, terpusat, judul putih, teks abu, tombol
+   oranye). PC/laptop (pointer fine) tidak pernah kena — nalar
+   lengkap di src/lib/orient.ts. Lencana gembok kecil di tombol
+   Galeri (nav bawah HP + sidebar tablet landscape).
+   ============================================================ */
+.glock { position: fixed; inset: 0; z-index: 85; display: grid; place-content: center; text-align: center; padding: 24px; gap: 12px; background: #0a0a0a; color: #fff; }
+.glock h2 { margin: 0; font-size: var(--fs-l); }
+.glock p { margin: 0; color: #A0A0A0; font-size: var(--fs-s); max-width: 320px; margin-inline: auto; }
+.glock .glock-hint { font-size: var(--fs-xs); color: #6E6E6E; }
+.glock .btn { margin-top: 4px; justify-self: center; }
+.glock-ic { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-inline: auto; border-radius: 50%; background: rgba(255, 77, 0, .14); color: var(--accent); }
+/* lencana gembok tombol Galeri — nav bawah (HP) */
+.bnav-item .bnav-ic { position: relative; }
+.bnav-lock { position: absolute; top: -3px; right: -6px; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+/* lencana gembok item Galeri — sidebar (tablet landscape lebar) */
+.snav-ic { position: relative; display: inline-flex; align-items: center; }
+.snav-lock { position: absolute; top: -4px; right: -6px; display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; background: var(--accent); color: var(--on-accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
+
+
+/* ---- R66: lanskap kamera (HP/tablet <960px) rapi tanpa tumpukan ----
+   Bug warisan R37: rail kanan mewarisi left:10px dari rule rail kiri
+   (.cam .controls .side) sementara rule-nya sendiri hanya menyetel
+   right:112px — abspos dengan left+right terpasang lalu MELEBAR penuh:
+   tombol lampu/grid/ganti-kamera melayang di tengah bidangan, kotaknya
+   menelan ketukan ke pratinjau. Ditambal menyeluruh:
+   [1] rail kanan kembali ke sisi dalam rana (left di-reset);
+   [2] kolom kiri tunggal: PRO -> histogram -> rail galeri/mic/remote
+       (dulu rail di tengah-vertikal menabrak PRO & histogram di layar
+       pendek — terlihat sejak histogram Mode PRO dipakai);
+   [3] meter puncak (rekam video) pindah sejajar histogram;
+   [4] banner pra-jepret langsing & menghindari kolom kiri;
+   [5] rana digesur sedikit dari tepi kanan.
+   Potret & layar >=960px TIDAK disentuh sama sekali. ---- */
+@media (orientation: landscape) and (max-width: 959.98px) {
+  /* [1] rail kanan: pulihkan posisi — jangkar bawah-kanan (dulu mewarisi
+     left rail kiri lalu melebar penuh ke tengah layar; tengah-vertikal juga
+     menyerempet pill REMOTE di atas) */
+  .cam .controls .side.r { left: auto; top: auto; bottom: calc(40px + var(--safe-b)); transform: none; }
+  /* [2] histogram lebih ringkas di lanskap */
+  .cam .histchip { top: 48px; width: 96px; height: 36px; }
+  /* [2] kolom kiri: rail merapat ke bawah tombol PRO (bukan tengah vertikal) */
+  .cam .controls .side:not(.r) { top: 102px; transform: none; padding: 6px 4px; }
+  .cam .controls .side:not(.r) .icon-btn { width: 40px; height: 40px; }
+  .cam .controls .side:not(.r) .thumb-btn { width: 36px; height: 36px; }
+  /* [2] bila histogram aktif, rail turun ke bawah histogram */
+  .cam .preview.with-hist + .controls .side:not(.r) { top: 142px; }
+  /* [3] meter puncak saat rekam video: sejajar histogram (dulu menabrak rail) */
+  .cam .peakmet { left: 116px; top: 48px; bottom: auto; }
+  /* [4] banner pra-jepret langsing + menghindari kolom kiri */
+  .cam .next-banner { left: 72px; min-height: 34px; padding: 3px 6px 3px 12px; font-size: var(--fs-xs); }
+  .cam .next-banner button { width: 28px; height: 28px; font-size: 14px; }
+  .cam .next-banner > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* [5] rana digesur dari tepi (jempol tak salah tekan) */
+  .cam .shutter-wrap { right: calc(18px + env(safe-area-inset-right, 0px)); }
+  /* [5] tombol "Frame" (rekam video) dipadatkan: kolom rana tetap selebar
+     rana (80px) — tak menyerempet rail kanan maupun pill remote di atas */
+  .cam .grabframe { min-height: 28px; padding: 0 10px; font-size: 11px; }
+}
+
+/* layar lanskap sangat pendek (<=348px CSS): histogram rela dilepas
+   supaya kolom kiri tetap muat — tombol & banner tetap lengkap */
+@media (orientation: landscape) and (max-width: 959.98px) and (max-height: 348px) {
+  .cam .histchip { display: none; }
+  .cam .preview.with-hist + .controls .side:not(.r) { top: 102px; }
+  .cam .peakmet { left: 12px; }
+}

@@ -1,0 +1,82 @@
+========================================================================
+R25 PATCHER - Bersihkan suara (peredam derau DeepFilterNet3 di perangkat)
+========================================================================
+  ROOT            : /opt/fcam-rebuilt
+  side models     : 5bbf4c8d
+  side denoise    : d3e236a9
+  side settings   : 60212aa0
+  side gallery    : 0138b74e
+Gerbang side file LOLOS (4 berkas payload utuh)
+========================================================================
+[1] GERBANG PRA-STATE
+  GUARD index.ts pasca-R24-B1 OK (d9075cbd)
+  GUARD photocopy.ts R23 OK
+  GUARD api.ts pasca-R23 OK
+  GUARD copyclip.ts pasca-R23 OK
+  GUARD audiostudio.ts basis OK (bda8c6d1)
+  GUARD types.ts basis OK (7a29692e)
+  GUARD app.css pasca-R24-B2 OK (R25 TIDAK menyentuh css)
+  GUARD cutout.ts pasca-R24-B2 OK
+  worker/src/models.ts        : basis
+  src/lib/settings.ts         : basis
+  src/screens/GalleryScreen   : basis
+  src/lib/denoise.ts          : hilang
+Pra-state LOLOS (models basis / settings basis / gs basis / denoise hilang)
+========================================================================
+[2] UNDUH MESIN & MODEL DFN3
+  disk bebas: 213637 MB
+  dfn3-bg.wasm: percobaan unduh r1 dari cdn.mezon.ai...
+  dfn3-bg.wasm OK: 16418651 byte, sha 440b5d12
+  dfn3-model.tar.gz: percobaan unduh r1 dari cdn.mezon.ai...
+  dfn3-model.tar.gz OK: 7983136 byte, sha c94d91f7
+========================================================================
+[3] PASANG BERKAS (R25 tidak menyentuh D1, tidak menyentuh app.css)
+  worker/src/models.ts -> R25 (cadangan .r25)
+  src/lib/settings.ts -> R25 (cadangan .r25)
+  src/screens/GalleryScreen.tsx -> R25 (cadangan .r25)
+  src/lib/denoise.ts -> R25 (berkas baru)
+  worker/src/models.ts terpasang: hash OK (5bbf4c8d)
+  src/lib/settings.ts terpasang: hash OK (60212aa0)
+  src/screens/GalleryScreen.tsx terpasang: hash OK (0138b74e)
+  src/lib/denoise.ts terpasang: hash OK (d3e236a9)
+========================================================================
+[4] BUILD
+  npm run build OK (log r25-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r25-deploy.log)
+========================================================================
+[6] UNGGAH MESIN & MODEL DFN3 KE R2
+  bucket R2: sekolah-lens-v2-photos
+  dfn3-bg.wasm: belum terverifikasi - unggah via wrangler...
+  dfn3-bg.wasm: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  dfn3-bg.wasm: tunggu propagasi, coba ulang (2/4)...
+  dfn3-bg.wasm: tunggu propagasi, coba ulang (3/4)...
+  dfn3-bg.wasm: tunggu propagasi, coba ulang (4/4)...
+  dfn3-bg.wasm: UNGGAH GAGAL atau verifikasi rute gagal (log r25-r2-dfn3-bg.wasm.log)
+  dfn3-model.tar.gz: belum terverifikasi - unggah via wrangler...
+  dfn3-model.tar.gz: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  dfn3-model.tar.gz: terunggah & terverifikasi lewat rute
+========================================================================
+[7] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                            -> 200  OK
+  GET  /api/share/ping              -> OK (r17.3)
+  POST /api/uploads/reserve         -> 403  OK (terlindungi)
+  GET  /api/folders                 -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy             -> 403  OK (regresi R23 aman)
+  GET  /api/models/dfn3-bg.wasm R1MB-> GAGAL (exit 22, size 0, mime SALAH)
+  GET  /api/models/dfn3-model...    -> OK (penuh 7983136 byte, sha c94d91f7)
+  GET  modnet-fp16 Range 1 MB       -> OK (regresi R24 aman, prefix 7c75a1c9)
+  GET  /api/models/ort.min.mjs      -> OK (367950 byte, MIME js, regresi R24 aman)
+  GET  /api/models/tidak-ada.onnx   -> 404  OK (daftar putih)
+========================================================================
+[8] VERDICT
+  hash models.ts (worker) : 5bbf4c8d8358bd70039de95c2b555c83f068c8a719e7c7dd2a4e7c8022e805fa
+  hash denoise.ts (klien) : d3e236a95390dd2bc4f1cbd5240cf465834fadc2489cb525d3d65433a8e13d3b
+  pra-state : models basis / settings basis / gs basis / denoise hilang
+  r2        : dfn3-bg.wasm=GAGAL, dfn3-model.tar.gz=OK
+  asap      : CATATAN: dfn3-bg.wasm prefix/MIME tak sesuai
+VERDICT: GAGAL (unggah R2) - kode & rute sudah R25 tapi sebagian berkas belum terverifikasi.
+Kirim laporan ini + r25-r2-*.log. Kode TETAP R25 (aman) - cukup jalankan ulang patcher.
+exit=1

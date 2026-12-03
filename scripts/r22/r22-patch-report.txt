@@ -1,0 +1,56 @@
+========================================================================
+R22 PATCHER — Folder galeri (sisi worker)
+========================================================================
+  ROOT          : /opt/fcam-rebuilt
+  side folders  : fa1c3a31
+  side sql      : b63a38ce
+========================================================================
+[1] GERBANG PRA-STATE
+  worker/src/index.ts : basis
+  worker/src/sync.ts : basis
+  worker/src/data.ts : basis
+  worker/src/folders.ts : basis
+Pra-state LOLOS (basis / basis / basis / folders basis)
+========================================================================
+[2] D1 — folder galeri (tabel + kolom + indeks)
+  D1: sekolah-lens-v2
+  photos punya kind      : true (basis R20/R21)
+  photos punya folder_id : false
+  tabel folders          : false
+  indeks idx_photos_folder : false
+  D1 buat tabel folders ...
+  D1 buat tabel folders OK
+  D1 tambah kolom photos.folder_id ...
+  D1 tambah kolom photos.folder_id OK
+  D1 buat indeks idx_photos_folder ...
+  D1 buat indeks idx_photos_folder OK
+D1 folder galeri OK (tabel folders + photos.folder_id + indeks)
+========================================================================
+[3] PATCH
+  worker/src/folders.ts -> R22  (cadangan .r22bak, hash pasca fa1c3a31)
+  worker/src/index.ts -> R22  (cadangan .r22bak, hash pasca 2d53bc25)
+  worker/src/sync.ts -> R22  (cadangan .r22bak, hash pasca 7ab5dc86)
+  worker/src/data.ts -> R22  (cadangan .r22bak, hash pasca 45f07f66)
+  berubah run ini: worker/src/folders.ts, worker/src/index.ts, worker/src/sync.ts, worker/src/data.ts
+========================================================================
+[4] BUILD
+  npm run build OK (log r22-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r22-deploy.log)
+========================================================================
+[6] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                          -> 200  OK
+  GET  /api/share/ping            -> OK (r17.3)
+  POST /api/uploads/reserve        -> 403  OK (terlindungi)
+  GET  /api/folders               -> 401  OK (rute folder hidup + terlindungi)
+  POST /api/folders/move-photos   -> 403  OK (terlindungi)
+========================================================================
+[7] VERDICT
+  hash folders.ts : fa1c3a3114a2fd3669ac30714389e6efbc14c5b304d765b3fa10766b96502c77
+  pra-state : basis / basis / basis / folders basis
+  asap      : semua OK
+VERDICT: SUKSES — R22 WORKER TERPASANG & TERDEPLOY
+Lanjut: blok 2 klien R22 (galeri folder: view Folder + breadcrumb + kepadatan grid).
+exit=0

@@ -1,0 +1,31 @@
+:root {
+  /* R48: skala tampilan — semua ukuran dasar dihitung dari --ui-k (1 = bawaan).
+     Diatur dari Pengaturan > Tampilan > Skala tampilan (per perangkat):
+     Kecil .9 / Normal 1 / Besar 1.15 / XL 1.3. Pratinjau kamera tidak ikut
+     diskalakan (bidangan foto tak boleh berubah), tombol & rana ikut. */
+  --ui-k: 1;
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xs: calc(12px * var(--ui-k)); --fs-s: calc(14px * var(--ui-k)); --fs-m: calc(16px * var(--ui-k)); --fs-l: calc(20px * var(--ui-k));
+  --sp-2: calc(8px * var(--ui-k)); --sp-3: calc(12px * var(--ui-k)); --sp-4: calc(16px * var(--ui-k)); --sp-5: calc(24px * var(--ui-k));
+  --r-s: calc(8px * var(--ui-k)); --r-m: calc(14px * var(--ui-k));
+  --ctl-h: calc(48px * var(--ui-k));
+  --t-fast: 120ms; --t-med: 240ms;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --z-bar: 10; --z-modal: 50;
+}
+:root[data-theme='dark'] {
+  --bg: #000; --surface: #141414; --surface-2: #1A1A1A; --line: #2A2A2A;
+  --text: #F5F5F5; --text-2: #A0A0A0; --text-3: #6A6A6A;
+  --accent: #FF4D00; --accent-fill: #FF4D00; --on-accent: #fff;
+  --ok: #3FB950; --warn: #D29922; --err: #F85149;
+}
+:root[data-theme='light'] {
+  --bg: #F8F9FA; --surface: #fff; --surface-2: #F0F1F2; --line: #DDE0E3;
+  --text: #1A1A1A; --text-2: #5A6068; --text-3: #9AA0A6;
+  --accent: #E64500; --accent-fill: #FF4D00; --on-accent: #fff;
+  --ok: #1A7F37; --warn: #9A6700; --err: #CF222E;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

@@ -1,0 +1,26 @@
+:root {
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-xs: 12px; --fs-s: 14px; --fs-m: 16px; --fs-l: 20px;
+  --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px;
+  --r-s: 8px; --r-m: 14px;
+  --ctl-h: 48px;
+  --t-fast: 120ms; --t-med: 240ms;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --z-bar: 10; --z-modal: 50;
+}
+:root[data-theme='dark'] {
+  --bg: #000; --surface: #141414; --surface-2: #1A1A1A; --line: #2A2A2A;
+  --text: #F5F5F5; --text-2: #A0A0A0; --text-3: #6A6A6A;
+  --accent: #FF4D00; --accent-fill: #FF4D00; --on-accent: #fff;
+  --ok: #3FB950; --warn: #D29922; --err: #F85149;
+}
+:root[data-theme='light'] {
+  --bg: #F8F9FA; --surface: #fff; --surface-2: #F0F1F2; --line: #DDE0E3;
+  --text: #1A1A1A; --text-2: #5A6068; --text-3: #9AA0A6;
+  --accent: #E64500; --accent-fill: #FF4D00; --on-accent: #fff;
+  --ok: #1A7F37; --warn: #9A6700; --err: #CF222E;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

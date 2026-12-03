@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sekolah Lens" />
+  <link rel="manifest" href="/api/branding/manifest" />
+  <link rel="icon" href="/api/branding/icon" />
+  <link rel="apple-touch-icon" href="/api/branding/icon" />
+  <title>Sekolah Lens</title>
+  <script>
+    // Terapkan tema sebelum render agar tidak berkedip (hanya preferensi tampilan, bukan data penting).
+    try {
+      var s = JSON.parse(localStorage.getItem('sl.settings') || '{}');
+      var t = s.theme || 'dark';
+      if (t === 'auto') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

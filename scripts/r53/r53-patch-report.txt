@@ -1,0 +1,41 @@
+== R53 PATCHER — live view backend ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 4 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2: precheck tiga-keadaan ==
+  worker/src/live.ts → R53 TERPASANG → skip (idempoten)
+  worker/migrations/0016_live_signaling.sql → R53 TERPASANG → skip (idempoten)
+  worker/src/shutter.ts → R53 TERPASANG → skip (idempoten)
+  worker/src/index.ts → R53 TERPASANG → skip (idempoten)
+
+Jeda 3 detik (R53_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+
+== LANGKAH 4: typecheck worker ==
+$ npx tsc --noEmit -p worker/tsconfig.json
+[OK] LANGKAH 4: typecheck worker sukses
+
+== LANGKAH 5: migrasi D1 remote (0016_live_signaling) ==
+$ npx wrangler d1 migrations apply sekolah-lens-v2 --remote
+[OK] LANGKAH 5: migrasi D1 remote (0016_live_signaling) sukses
+
+== LANGKAH 6: deploy worker (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy worker (wrangler deploy) sukses
+
+== RINGKASAN R53 ==
+Terpasang : 0 file
+Skip      : 4 file (sudah versi R53)
+STATUS: SUKSES — backend live view terpasang.
+
+Uji end-to-end (setelah deploy):
+  node scripts/r53/r53_e2e.mjs https://ALAMAT-APLIKASI login KODE_WORKSPACE PIN
+(ALAMAT = URL dari keluaran wrangler deploy di atas / domain kustom sekolah.)
+
+Selesai: 2026-10-28T02:44:28.401Z (exit 0)

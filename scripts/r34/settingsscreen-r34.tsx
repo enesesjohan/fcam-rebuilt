@@ -1,0 +1,408 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Download, Share2, Smartphone } from 'lucide-react';
+import { formatBytes } from '../../shared/quota';
+import { collectSd, type SdReport } from '../lib/sstats';
+import { Bar } from '../components/Bar';
+import { api, ApiError, type Storage } from '../lib/api';
+import { listPhotos } from '../lib/db';
+import { collectCaps, probeCamera, collectSysInfo, API_LEVEL_TEXT, type CapInfo, type SysInfo } from '../lib/deviceinfo';
+import { useDb, useOnline } from '../lib/hooks';
+import { downloadFull, exportAllZip } from '../lib/photos';
+// R34: bersih salinan lokal — hanya media tersinkron; thumbnail tetap
+import { cleanLocalBulk, localCleanBytes, localCleanCandidates } from '../lib/localclean';
+import { APP_VERSION, loadDevice, saveDeviceLabel, type Settings, type Theme } from '../lib/settings';
+import { getSyncStatus, kick, retryAll, subscribeSync } from '../lib/sync';
+import { toast } from '../lib/toast';
+import { appConfirm } from '../components/Dialog';
+import { getPwaState, installApp, subscribePwa } from '../lib/pwa';
+import type { Account } from '../lib/types';
+
+interface P { account: Account; settings: Settings; setSettings: (p: Partial<Settings>) => void; back: () => void; logout: () => void }
+type Tab = 'camera' | 'storage' | 'network' | 'device' | 'appearance' | 'account';
+const TABS: [Tab, string][] = [['camera', 'Kamera'], ['storage', 'Penyimpanan'], ['network', 'Jaringan'], ['device', 'Perangkat'], ['appearance', 'Tampilan'], ['account', 'Akun']];
+
+function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return <div className="seg" role="radiogroup">{options.map(([v, l]) => <button key={v} role="radio" aria-checked={value === v} className={value === v ? 'sel' : ''} onClick={() => onChange(v)}>{l}</button>)}</div>;
+}
+
+function CapRow({ ok, label, okText, badText }: { ok: boolean; label: string; okText: string; badText: string }) {
+  return (
+    <div className="caprow">
+      <span>{label}</span>
+      <span className={`chip ${ok ? 'ok' : 'warn'}`}>{ok ? `✓ ${okText}` : `— ${badText}`}</span>
+    </div>
+  );
+}
+
+export function SettingsScreen({ account, settings, setSettings, back, logout }: P) {
+  const [tab, setTab] = useState<Tab>('camera');
+  const online = useOnline();
+  const sync = useSyncExternalStore(subscribeSync, getSyncStatus);
+  const photos = useDb(() => listPhotos(account.id), [account.id], []);
+  const [cloud, setCloud] = useState<Storage | null>(null);
+  const [cloudErr, setCloudErr] = useState('');
+  const [local, setLocal] = useState<{ usage?: number; quota?: number; persisted?: boolean | null }>({});
+  const [pins, setPins] = useState({ cur: '', next: '', msg: '' });
+  const [exp, setExp] = useState<string | null>(null);
+  const [dev, setDev] = useState(() => loadDevice());
+  const [devName, setDevName] = useState(dev.label);
+  const [caps, setCaps] = useState<CapInfo | null>(null);
+  const [camTest, setCamTest] = useState<{ running: boolean; width?: number; height?: number; torch?: boolean; facing?: string | null; error?: string }>({ running: false });
+  const [sys, setSys] = useState<SysInfo | null>(null);
+  const [sysBusy, setSysBusy] = useState(false);
+  const [dlAll, setDlAll] = useState<string | null>(null);
+  const pwa = useSyncExternalStore(subscribePwa, getPwaState);
+  // R29: unduh massal dikunci dua langkah — tak mungkin tersentuh tanpa sengaja.
+  const [dlArmed, setDlArmed] = useState(false);
+  // R33: dasbor penyimpanan — dihitung saat diminta saja, murni membaca.
+  const [sd, setSd] = useState<SdReport | null>(null);
+  const [sdBusy, setSdBusy] = useState(false);
+  const [sdErr, setSdErr] = useState('');
+
+  // R34: bersih salinan lokal — massal dgn progres + Hentikan (per foto: panel Detail di galeri)
+  const [cl, setCl] = useState<{ done: number; total: number; freed: number } | null>(null);
+  const clStop = useRef(false);
+  const clCand = localCleanCandidates(photos);
+  const clBytes = localCleanBytes(clCand);
+
+  useEffect(() => {
+    api.storage().then((s) => { setCloud(s); setCloudErr(''); }).catch((e: ApiError) => setCloudErr(e.status === 0 ? 'Offline — angka kuota cloud tidak tersedia.' : e.message));
+    (async () => {
+      const est = await navigator.storage?.estimate?.();
+      const persisted = (await navigator.storage?.persisted?.()) ?? null;
+      setLocal({ usage: est?.usage, quota: est?.quota, persisted });
+    })();
+  }, [sync.lastSyncAt, tab]);
+
+  useEffect(() => { if (tab === 'device' && !caps) void collectCaps().then(setCaps).catch(() => setCaps(null)); }, [tab, caps]);
+
+  const count = (...s: string[]) => photos.filter((p) => s.includes(p.state)).length;
+  const queue = count('ready_to_upload', 'uploading', 'upload_failed', 'quota_blocked');
+  const pct = cloud ? Math.min(100, ((cloud.usedBytes + cloud.reservedBytes) / cloud.quotaBytes) * 100) : 0;
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
+  const total = photos.filter((p) => p.state !== 'delete_pending').length;
+  const syncedCount = photos.filter((p) => p.state === 'synced').length;
+  const cloudPct = total ? Math.round((syncedCount / total) * 100) : 0;
+  const upPct = sync.upload && sync.upload.total > 0 ? Math.min(100, Math.floor((sync.upload.loaded / sync.upload.total) * 100)) : 0;
+
+  async function collectSys() {
+    setSysBusy(true);
+    try { setSys(await collectSysInfo()); }
+    catch { toast('Tidak dapat mengumpulkan informasi perangkat', 'err'); }
+    finally { setSysBusy(false); }
+  }
+  async function testCamera() {
+    setCamTest({ running: true });
+    try { setCamTest({ running: false, ...(await probeCamera('environment')) }); }
+    catch (e: any) { setCamTest({ running: false, error: e?.message || 'Kamera tidak dapat dibuka. Periksa izin kamera di browser.' }); }
+  }
+
+  async function downloadAllCloud() {
+    if (dlAll !== null) return;
+    const list = photos.filter((p) => p.state === 'synced' && p.loc === 'none' && !p.metaDirty);
+    if (!list.length) { toast('Tidak ada foto cloud yang belum tersimpan di perangkat ini.', 'info'); return; }
+    const totalBytes = list.reduce((s, p) => s + p.size, 0);
+    // R29: konfirmasi serius — unduhan massal bisa SANGAT besar (kuota & ruang).
+    if (!(await appConfirm(
+      `Unduh ${list.length} foto (${formatBytes(totalBytes)}) ke penyimpanan perangkat ini?\n\n` +
+      'Dilakukan SATU PER SATU dan butuh waktu lama — biarkan aplikasi tetap terbuka sampai selesai. ' +
+      'Pastikan terhubung Wi-Fi dan ruang perangkat cukup.',
+      { title: 'Unduh massal — perhatikan kuota', danger: true, okLabel: 'Ya, unduh semua' },
+    ))) return;
+    setDlAll('0/' + list.length);
+    let ok = 0, fail = 0;
+    for (let i = 0; i < list.length; i++) {
+      try { await downloadFull(list[i]); ok++; } catch { fail++; }
+      setDlAll(`${ok + fail}/${list.length}`);
+      if ((i + 1) % 10 === 0) await new Promise((r) => setTimeout(r, 300));
+    }
+    toast(`${ok} foto tersimpan di perangkat${fail ? `, ${fail} gagal (cek koneksi lalu ulangi)` : ''}`, fail ? 'err' : 'ok', 5000);
+    setDlAll(null);
+  }
+
+  // R33: hitung rincian penyimpanan (murni baca — tak mengubah apa pun).
+  async function runSd() {
+    if (sdBusy) return;
+    setSdBusy(true);
+    setSdErr('');
+    try { setSd(await collectSd(photos)); }
+    catch { setSdErr('Tidak dapat menghitung rincian. Coba lagi.'); }
+    finally { setSdBusy(false); }
+  }
+
+  return (
+    <div className="screen">
+      <Bar title="Pengaturan" onBack={back} />
+      <div className="tabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'sel' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      <div className="scroll">
+        {tab === 'camera' && (<>
+          <div className="panel"><b>Identitas perangkat ini</b>
+            <p className="hint">Tercatat pada metadata setiap foto (siapa/HP mana yang memotret) untuk keperluan administratif dan penyaringan.</p>
+            <div className="row" style={{ marginTop: 8 }}>
+              <input className="input" style={{ flex: 1 }} value={devName} onChange={(e) => setDevName(e.target.value)} placeholder="cth: HP Ustaz Ahmad — SMP" />
+              <button className="btn primary" onClick={() => { setDev(saveDeviceLabel(devName)); toast('Nama perangkat disimpan', 'ok'); }}>Simpan</button>
+            </div>
+            <p className="hint">ID perangkat: {dev.id.slice(0, 13)}… — beri nama sekarang agar foto lama tidak ikut berubah nama perangkatnya.</p>
+          </div>
+          <div className="field"><label>Kamera default</label>
+            <Seg value={settings.facing} options={[['environment', 'Belakang'], ['user', 'Depan']]} onChange={(facing) => setSettings({ facing })} /></div>
+          <p className="hint">Zoom (cubit layar) dan fokus (ketuk layar) muncul otomatis hanya bila perangkat mendukung. Gaya grid, timer, dan rasio foto kini diatur dari panel PRO di layar kamera. Video direkam sebagai MP4 bila didukung (diputar di iPhone) — WebM untuk perangkat lama. Aplikasi web tidak dapat mengatur ISO, rana, atau diafragma.</p>
+        </>)}
+
+        {tab === 'storage' && (<>
+          <div className="panel">
+            <b>Cloud (kuota workspace)</b>
+            {cloud ? (<>
+              <div className="meter"><div style={{ width: `${pct}%` }} /></div>
+              <div className="kv"><span>Terpakai</span><b>{formatBytes(cloud.usedBytes)}</b></div>
+              <div className="kv"><span>Direservasi (upload berjalan)</span><b>{formatBytes(cloud.reservedBytes)}</b></div>
+              <div className="kv"><span>Tersedia</span><b>{formatBytes(cloud.availableBytes)}</b></div>
+              <div className="kv"><span>Total kuota</span><b>{formatBytes(cloud.quotaBytes)}</b></div>
+              {pct >= 90 && <p className="err-text">Kuota hampir/sudah penuh. Hapus foto cloud yang tidak diperlukan.</p>}
+            </>) : <p className="muted">{cloudErr || 'Memuat…'}</p>}
+          </div>
+          <div className="panel">
+            <b>Perangkat ini</b>
+            <div className="kv"><span>Foto tersimpan di perangkat ini</span><b>{photos.filter((p) => p.state !== 'delete_pending' && p.loc !== 'none').length}</b></div>
+            <div className="kv"><span>Foto hanya di cloud (belum diunduh)</span><b>{photos.filter((p) => p.state !== 'delete_pending' && p.loc === 'none').length}</b></div>
+            <div className="kv"><span>Antrean unggah</span><b>{queue}</b></div>
+            <div className="kv"><span>Ruang browser terpakai</span><b>{local.usage != null ? formatBytes(local.usage) : 'tidak diketahui'}</b></div>
+            <div className="kv"><span>Perkiraan batas browser</span><b>{local.quota != null ? formatBytes(local.quota) : 'tidak diketahui'}</b></div>
+            <div className="kv"><span>Penyimpanan persisten</span><b>{local.persisted == null ? 'tidak didukung' : local.persisted ? 'Ya' : 'Belum'}</b></div>
+            {local.persisted === false && <button className="btn block" style={{ marginTop: 8 }} onClick={async () => { const ok = await navigator.storage.persist(); setLocal({ ...local, persisted: ok }); toast(ok ? 'Penyimpanan persisten aktif' : 'Browser belum memberi izin persisten', ok ? 'ok' : 'info'); }}>Minta penyimpanan persisten</button>}
+            <p className="hint">Ini penyimpanan browser, bukan galeri Android, dan dapat dihapus browser/OS. Gunakan Ekspor untuk salinan permanen.</p>
+          </div>
+          <div className="panel">
+          <b>Rincian penyimpanan (dasbor R33)</b>
+          <p className="hint">Ke mana ruang perangkat ini dipakai: foto penuh, thumbnail, mesin AI, korpus teks, indeks. MURNI MENGHITUNG — tidak mengubah/menghapus apa pun. Angka perkiraan (±); cache HTTP (mis. mesin OCR) memang tak terpetakan browser mana pun.</p>
+          {!sd && !sdBusy && sdErr === '' && <button className="btn block" onClick={() => void runSd()}>Hitung rincian penyimpanan</button>}
+          {sdBusy && <p className="muted">Menghitung… (menelusuri penyimpanan — bisa beberapa detik)</p>}
+          {sdErr && !sdBusy && <p className="err-text">{sdErr}</p>}
+          {sd && !sdBusy && (<>
+            <div className="sd-list">
+              {sd.buckets.map((b) => (
+                <div key={b.key} className="sd-row">
+                  <span className="sd-l">{b.label}</span>
+                  <span className="sd-n">{b.n}×</span>
+                  <b className="sd-b">{formatBytes(b.bytes)}</b>
+                  <div className="sd-bar"><i style={{ width: `${sd.mapped ? Math.max(1, Math.round((b.bytes / sd.mapped) * 100)) : 0}%` }} /></div>
+                </div>
+              ))}
+            </div>
+            <div className="kv"><span>Terpetakan (jumlah rincian di atas)</span><b>{formatBytes(sd.mapped)}</b></div>
+            <div className="kv"><span>Terpakai menurut browser</span><b>{sd.est.usage != null ? formatBytes(sd.est.usage) : 'tidak diketahui'}</b></div>
+            <div className="kv"><span>Tak terpetakan (cache HTTP, indeks internal)</span><b>{formatBytes(sd.other)}</b></div>
+            {sd.est.usage != null && sd.other > sd.est.usage * 0.5 && (
+              <p className="err-text">Porsi tak terpetakan besar — biasanya cache HTTP (mesin OCR tesseract, unduhan sementara). Akan terpakai ulang sendiri; aman diabaikan.</p>
+            )}
+            <p className="fs-section">Cloud (komposisi data foto)</p>
+            <div className="kv"><span>Tersinkron di cloud</span><b>{sd.cloud.synced.n} foto · {formatBytes(sd.cloud.synced.bytes)}</b></div>
+            <div className="kv"><span>Menunggu/gagal unggah</span><b>{sd.cloud.pending.n} foto · {formatBytes(sd.cloud.pending.bytes)}</b></div>
+            <div className="kv"><span>Menunggu penghapusan</span><b>{sd.cloud.deletePending}</b></div>
+            <div className="kv"><span>Hanya di cloud (belum diunduh)</span><b>{sd.cloud.cloudOnly}</b></div>
+            <div className="kv"><span>Salinan di perangkat ini</span><b>{sd.cloud.localCopy.n} foto · {formatBytes(sd.cloud.localCopy.bytes)}</b></div>
+            <p className="hint">Menghapus salinan lokal (tombol di bawah) membebaskan ±{formatBytes(sd.cloud.localCopy.bytes)} — foto tetap aman di cloud dan bisa diunduh lagi. Mesin AI terunduh hanya saat fiturnya pertama dipakai.</p>
+            <button className="btn block" onClick={() => void runSd()}>Hitung ulang</button>
+          </>)}
+        </div>
+        <div className="row wrap">
+            <button className="btn" onClick={retryAll}>Coba ulang upload</button>
+            <button className="btn" disabled={exp !== null} onClick={async () => {
+              setExp('0');
+              try {
+                const r = await exportAllZip(account.id, (d, t) => setExp(`${d}/${t}`));
+                toast(r.failed ? `${r.ok} foto masuk ZIP, ${r.failed} gagal (cek koneksi lalu ulangi)` : `${r.ok} foto diekspor sebagai ZIP + daftar CSV`, r.failed ? 'err' : 'ok', 5000);
+              } catch { toast('Ekspor gagal. Coba lagi.', 'err'); } finally { setExp(null); }
+            }}>{exp !== null ? `Menyiapkan ZIP… ${exp}` : 'Ekspor semua (ZIP + CSV)'}</button>
+            <button className="btn" disabled={exp !== null} onClick={async () => {
+              setExp('0');
+              try {
+                const r = await exportAllZip(account.id, (d, t) => setExp(`${d}/${t}`), { deliver: 'share' });
+                if (r.share === 'shared') toast(`${r.ok} foto dibagikan sebagai ZIP`, 'ok', 5000);
+                else if (r.share === 'cancelled') toast('Berbagi dibatalkan.', 'info');
+                else if (r.share === 'unsupported') toast('Perangkat ini tidak mendukung berbagi berkas — ZIP diunduh sebagai cadangan.', 'info', 5000);
+                else toast('Berbagi gagal — ZIP diunduh sebagai cadangan.', 'info', 5000);
+              } catch { toast('Gagal. Coba lagi.', 'err'); } finally { setExp(null); }
+            }}><Share2 size={16} />{exp !== null ? `Menyiapkan… ${exp}` : 'Bagikan semua (ZIP → WhatsApp)'}</button>
+            {cl ? (
+              <button className="btn danger" onClick={() => { clStop.current = true; }}>Hentikan pembersihan</button>
+            ) : (
+              <button className="btn danger" disabled={clCand.length === 0} onClick={async () => {
+                if (!(await appConfirm(`Hapus ${clCand.length} salinan media dari perangkat ini (±${formatBytes(clBytes)})? Semuanya tetap aman di cloud dan galeri tetap menampilkan semuanya — bisa disimpan lagi kapan saja. Thumbnail kecil tetap tersimpan supaya galeri tetap cepat.`, { title: 'Bersihkan salinan lokal', danger: true, okLabel: 'Hapus salinan' }))) return;
+                clStop.current = false;
+                setCl({ done: 0, total: clCand.length, freed: 0 });
+                try {
+                  const r = await cleanLocalBulk(account.id, (pr) => setCl({ ...pr }), () => clStop.current);
+                  toast(r.stopped
+                    ? `Dihentikan — ${r.cleaned} salinan dihapus (±${formatBytes(r.freed)} terbebaskan)`
+                    : `${r.cleaned} salinan lokal dihapus (±${formatBytes(r.freed)} terbebaskan)`, 'ok', 5000);
+                } catch { toast('Gagal membersihkan salinan lokal. Coba lagi.', 'err'); }
+                finally { setCl(null); }
+              }}>Bersihkan salinan tersinkron{clCand.length > 0 ? ` (${clCand.length} · ±${formatBytes(clBytes)})` : ' (tidak ada)'}</button>
+            )}
+            {cl && <p className="hint" style={{ flexBasis: '100%' }}>Membersihkan salinan lokal… {cl.done}/{cl.total} (±{formatBytes(cl.freed)} terbebaskan) — aman dihentikan kapan saja; yang sudah bersih tetap bersih.</p>}
+          </div>
+          <div className="panel">
+            <b>Unduh massal ke perangkat — hati-hati</b>
+            <p className="hint">Mengunduh SEMUA foto yang ada di cloud tetapi belum tersimpan di perangkat ini, satu per satu. Bisa mencapai puluhan GB dan menghabiskan kuota internet — hanya untuk perangkat penyimpanan cadangan.</p>
+            {!dlArmed ? (
+              <button className="btn block" disabled={dlAll !== null || !online} onClick={() => setDlArmed(true)}>Tampilkan opsi unduh massal</button>
+            ) : dlAll !== null ? (
+              <button className="btn danger block" disabled><Download size={16} />Mengunduh… {dlAll}</button>
+            ) : (
+              <button className="btn danger block" disabled={!online} onClick={downloadAllCloud}>
+                <Download size={16} />Unduh semua foto cloud sekarang
+              </button>
+            )}
+          </div>
+        </>)}
+
+        {tab === 'network' && (<div className="panel">
+          <div className="kv"><span>Koneksi</span><b style={{ color: online ? 'var(--ok)' : 'var(--warn)' }}>{online ? 'Online' : 'Offline'}</b></div>
+          <div className="kv"><span>Sesi cloud</span><b>{sync.sessionExpired ? 'Berakhir' : 'Aktif'}</b></div>
+          <div className="kv"><span>Sinkronisasi</span><b>{sync.running ? 'Berjalan' : 'Idle'}</b></div>
+          <div className="kv"><span>Sinkron terakhir</span><b>{sync.lastSyncAt ? new Date(sync.lastSyncAt).toLocaleTimeString('id-ID') : '—'}</b></div>
+          <div className="kv"><span>Foto di cloud</span><b>{syncedCount} dari {total}{total ? ` (${cloudPct}%)` : ''}</b></div>
+          {total > 0 && <div className="meter"><div style={{ width: `${cloudPct}%` }} /></div>}
+          <div className="kv"><span>Upload tertunda</span><b>{queue}</b></div>
+          {sync.upload && (
+            <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
+              <b>Mengunggah: {sync.upload.filename}</b>
+              <div className="meter"><div style={{ width: `${upPct}%` }} /></div>
+              <p className="hint">{formatBytes(sync.upload.loaded)} dari {formatBytes(sync.upload.total)}</p>
+            </div>
+          )}
+          {sync.lastError && <p className="err-text">{sync.lastError}</p>}
+          {photos.filter((p) => p.lastError && p.state !== 'synced').slice(0, 3).map((p) => <p key={p.id} className="hint">{p.filename || 'Draft'}: {p.lastError}</p>)}
+          <button className="btn block" style={{ marginTop: 8 }} onClick={() => { retryAll(); kick(); }}>Sinkronkan sekarang</button>
+          <p className="hint">Unggah berjalan saat aplikasi terbuka. Jika aplikasi ditutup, antrean tersimpan dan dilanjutkan saat dibuka lagi.</p>
+        </div>)}
+
+        {tab === 'device' && (<>
+          <div className="panel">
+            <b>Kemampuan perangkat ini</b>
+            {caps ? (<>
+              <CapRow ok={caps.secure} label="HTTPS (diperlukan kamera)" okText="Aktif" badText="Tidak aktif — kamera tak bisa dipakai" />
+              <CapRow ok={caps.swActive} label="Mode offline (service worker)" okText="Siap" badText="Belum — buka ulang aplikasi sekali" />
+              <CapRow ok={caps.standalone} label="Terpasang di layar utama (PWA)" okText="Sudah" badText="Belum — menu ⋮ → Instal aplikasi" />
+              <CapRow ok={caps.opfs} label="Penyimpanan cepat (OPFS)" okText="Didukung" badText="Tidak — memakai cadangan lebih lambat" />
+              <CapRow ok={caps.persisted === true} label="Penyimpanan persisten" okText="Aktif" badText={caps.persisted === false ? 'Belum — bisa diminta di tab Penyimpanan' : 'Tidak diketahui'} />
+              {caps.usage != null && caps.quota != null && (
+                <div className="kv"><span>Ruang browser</span><b>{formatBytes(caps.usage)} / {formatBytes(caps.quota)}</b></div>
+              )}
+            </>) : <p className="muted">Memeriksa…</p>}
+          </div>
+          <div className="panel sysinfo">
+            <b>Informasi sistem (untuk laporan kendala)</b>
+            <p className="hint">Tekan tombol, lalu tahan &amp; salin hasilnya saat melapor kendala. Uji kamera meminta izin sebentar. Hanya data nyata — chipset &amp; RAM pasti memang tidak dibocorkan browser mana pun (demi keamanan); aplikasi tidak mengarang data.</p>
+            <button className="btn block" disabled={sysBusy} onClick={collectSys}>{sysBusy ? 'Mengumpulkan…' : 'Kumpulkan informasi perangkat'}</button>
+            {sys && (<>
+              <div className="kv"><span>Platform</span><b>{sys.osVersion || sys.platform}</b></div>
+              <div className="kv"><span>Peramban</span><b>{sys.browser}</b></div>
+              <div className="kv"><span>Merek &amp; model</span><b>{sys.model}</b></div>
+              <div className="kv"><span>Arsitektur CPU</span><b>{sys.architecture}</b></div>
+              <div className="kv"><span>Chipset</span><b>tidak dapat dibaca dari browser</b></div>
+              <div className="kv"><span>Inti CPU (logis)</span><b>{sys.cpuCores ?? 'tidak diketahui'}</b></div>
+              <div className="kv"><span>RAM fisik</span><b>{sys.ramGB ? `±${sys.ramGB} GB (perkiraan, dibulatkan browser)` : 'tidak dibocorkan browser'}</b></div>
+              <div className="kv"><span>Layar</span><b>{sys.screenLogical} logis · {sys.screenPhysical} fisik · {sys.dpr}×</b></div>
+              <div className="kv"><span>Kedalaman kemampuan</span><b>{API_LEVEL_TEXT[sys.apiLevel]}</b></div>
+              <p className="fs-section">Kamera</p>
+              {sys.cameras.map((c, i) => (
+                <div key={i} className="panel" style={{ marginBottom: 8 }}>
+                  <b>{c.label}{c.error ? ` — ${c.error}` : ''}</b>
+                  {!c.error && (<>
+                    <div className="kv"><span>Resolusi dilaporkan</span><b>{c.resolution}</b></div>
+                    <div className="kv"><span>Lampu (torch)</span><b>{c.torch ? 'didukung' : 'tidak didukung'}</b></div>
+                    <div className="kv"><span>Zoom</span><b>{c.zoom}</b></div>
+                    <div className="kv"><span>Fokus</span><b>{c.focus}</b></div>
+                    <div className="kv"><span>Frame rate</span><b>{c.fps}</b></div>
+                  </>)}
+                </div>
+              ))}
+            </>)}
+            <details className="cmp-details">
+              <summary>Browser vs aplikasi kamera asli (mengapa fitur bergantung HP)</summary>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="tbl">
+                  <thead><tr><th>Kemampuan</th><th>Aplikasi ini (web)</th><th>Aplikasi asli Android</th></tr></thead>
+                  <tbody>
+                    <tr><td>Pratinjau kamera langsung</td><td>Bisa</td><td>Bisa</td></tr>
+                    <tr><td>Ganti kamera depan/belakang</td><td>Bisa</td><td>Bisa</td></tr>
+                    <tr><td>Minta resolusi tinggi</td><td>Bergantung perangkat &amp; browser</td><td>Kontrol lebih rinci</td></tr>
+                    <tr><td>Foto resolusi tinggi</td><td>Bisa (ImageCapture)</td><td>Bisa</td></tr>
+                    <tr><td>Lampu (torch)</td><td>Perangkat yang mendukung</td><td>Kontrol lebih lengkap</td></tr>
+                    <tr><td>Zoom</td><td>Bila API mendukung</td><td>Langsung</td></tr>
+                    <tr><td>Autofokus</td><td>Ditangani sistem</td><td>Bisa dikontrol mendalam</td></tr>
+                    <tr><td>ISO &amp; kecepatan rana manual</td><td>Tidak tersedia</td><td>Kamera yang mendukung</td></tr>
+                    <tr><td>White balance &amp; fokus manual</td><td>Sangat terbatas</td><td>Bila didukung</td></tr>
+                    <tr><td>RAW/DNG</td><td>Tidak dapat diandalkan</td><td>Perangkat yang mendukung</td></tr>
+                    <tr><td>HDR / mode khusus vendor</td><td>Tidak dijamin</td><td>Bergantung vendor</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p className="hint">Karena itu tombol seperti lampu/zoom hanya muncul di sebagian HP — aplikasi tidak pernah memunculkan tombol palsu.</p>
+            </details>
+          </div>
+          <div className="panel">
+            <b>Uji kamera</b>
+            <p className="hint">Menyalakan kamera sebentar untuk membaca kemampuan aslinya (resolusi &amp; lampu), lalu langsung dimatikan.</p>
+            <button className="btn block" disabled={camTest.running} onClick={testCamera}>{camTest.running ? 'Menguji…' : 'Uji kamera sekarang'}</button>
+            {camTest.error && <p className="err-text">{camTest.error}</p>}
+            {!!camTest.width && (<>
+              <div className="kv"><span>Resolusi dilaporkan kamera</span><b>{camTest.width}×{camTest.height}</b></div>
+              <div className="kv"><span>Lampu (torch)</span><b>{camTest.torch ? 'Didukung' : 'Tidak didukung'}</b></div>
+              <div className="kv"><span>Kamera</span><b>{camTest.facing === 'user' ? 'depan' : camTest.facing === 'environment' ? 'belakang' : 'tidak dilaporkan'}</b></div>
+            </>)}
+          </div>
+          <div className="panel">
+            <b>Informasi aplikasi</b>
+            <div className="kv"><span>Versi aplikasi</span><b>{APP_VERSION}</b></div>
+            <div className="kv"><span>Nama perangkat</span><b>{dev.label || '(belum diberi nama)'}</b></div>
+            <p className="hint">Saat melapor kendala ke pengelola, cukup kirim tangkapan layar halaman ini.</p>
+          </div>
+        </>)}
+
+        {tab === 'appearance' && (<>
+          <div className="field"><label>Tema</label>
+            <Seg<Theme> value={settings.theme} options={[['dark', 'Gelap'], ['light', 'Terang'], ['auto', 'Otomatis']]} onChange={(theme) => setSettings({ theme })} />
+            <p className="hint">Otomatis mengikuti pengaturan sistem perangkat. Perubahan tema tidak mengganggu foto, nama, atau antrean Anda.</p></div>
+          <div className="panel"><b><Smartphone size={15} /> Pasang sebagai aplikasi</b>
+            {pwa.standalone ? (
+              <p className="hint" style={{ color: 'var(--ok)' }}>Sudah terpasang di layar utama ✓ — aplikasi berjalan layar penuh tanpa bilah browser.</p>
+            ) : pwa.ios ? (
+              <p className="hint">Di iPhone/iPad: buka lewat Safari → tombol Bagikan → "Tambah ke Layar Utama". Aplikasi lalu terbuka layar penuh seperti aplikasi biasa.</p>
+            ) : pwa.canInstall ? (
+              <>
+                <p className="hint">Pasang di layar utama: dibuka layar penuh, cepat diakses, dan galeri tetap bisa dilihat offline.</p>
+                <button className="btn primary" onClick={() => { void installApp(); }}>Pasang sekarang</button>
+              </>
+            ) : (
+              <p className="hint">Buka aplikasi di Chrome/Edge (Android) lalu pilih menu ⋮ → "Instal aplikasi". Di iPhone/iPad: Safari → Bagikan → "Tambah ke Layar Utama".</p>
+            )}
+          </div>
+        </>)}
+
+        {tab === 'account' && (<>
+          <div className="panel">
+            <div className="kv"><span>Workspace</span><b>{account.name}</b></div>
+            <div className="kv"><span>Kode</span><b>{account.code.slice(0, 4)}-{account.code.slice(4)}</b></div>
+            <div className="kv"><span>Sesi</span><b>{sync.sessionExpired ? 'Berakhir' : 'Aktif'}</b></div>
+          </div>
+          <div className="panel"><b>Ubah PIN</b>
+            <div className="field" style={{ marginTop: 8 }}><label>PIN saat ini</label><input className="input pin" type="password" inputMode="numeric" value={pins.cur} onChange={(e) => setPins({ ...pins, cur: digits(e.target.value) })} /></div>
+            <div className="field"><label>PIN baru</label><input className="input pin" type="password" inputMode="numeric" value={pins.next} onChange={(e) => setPins({ ...pins, next: digits(e.target.value) })} /></div>
+            {pins.msg && <p className="hint">{pins.msg}</p>}
+            <button className="btn block" disabled={pins.cur.length !== 6 || pins.next.length !== 6} onClick={async () => {
+              try { await api.changePin({ currentPin: pins.cur, newPin: pins.next }); setPins({ cur: '', next: '', msg: 'PIN diubah. Sesi di perangkat lain dikeluarkan.' }); }
+              catch (e: any) { setPins({ ...pins, msg: e.message }); }
+            }}>Simpan PIN baru</button>
+          </div>
+          <div className="panel"><b>Privasi &amp; penyimpanan</b>
+            <p className="hint">Foto disimpan di perangkat ini (penyimpanan browser) dan dicadangkan ke server lembaga melalui HTTPS. Foto tidak publik, tidak ada pengenalan wajah, tidak ada analitik pihak ketiga. Data <b>tidak</b> dienkripsi end-to-end: operator server dapat mengakses data. Lokasi (GPS/EXIF) tidak disertakan. Setiap foto mencatat identitas perangkat pengambil (untuk administrasi internal). Penghapusan foto dari aplikasi menghapus objek cloud dan mengembalikan kuota.</p>
+          </div>
+          <button className="btn danger block" onClick={() => { void (async () => { if (await appConfirm('Keluar? Foto yang belum terunggah tetap tersimpan di perangkat dan akan terlihat lagi setelah Anda masuk ke workspace yang sama.', { title: 'Keluar', okLabel: 'Keluar' })) logout(); })(); }}>Keluar</button>
+        </>)}
+      </div>
+    </div>
+  );
+}

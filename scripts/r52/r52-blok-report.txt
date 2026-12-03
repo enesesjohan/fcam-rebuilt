@@ -1,0 +1,249 @@
+== R52 v2b: Media Pro (HEIC + kolase 1:1 + A4 300 DPI + WebP; murni klien) ==
+== gerbang dasar: ping r17.x + R22 + R23 ==
+worker hidup OK ({"ok":true,"r17":"r17.3"})
+dasar R22 OK (rute folder hidup + terlindungi, kode 401)
+dasar R23 OK (rute salin hidup + terlindungi, kode 403)
+
+== unduh payload R52 v2b (tar.gz 636591 byte; sha fbec4b7d643737ef...) ==
+mirror: https://d.uguu.se/FaEPJAHt.tgz
+  OK (636591 byte, sha cocok)
+
+== gerbang aset online R24-R28: ekspektasi diekstrak dari tabel patcher ==
+tabel patcher terparse: 66 GUARD + 11 aset + 4 inline (R24-R28)
+    tesseract.esm.min.js OK (penuh 63220 byte, sha 64871d76)
+    tesseract-worker.js OK (penuh 111307 byte, sha 576b7df7)
+    tesseract-core-simd-lstm.wasm.js OK (penuh 3899472 byte, sha c58b46a4)
+    ind.traineddata.gz OK (penuh 1194182 byte, sha a8896d2f)
+    transformers.min.js OK (penuh 586230 byte, sha 8d6716d9)
+    e5/config.json OK (penuh 658 byte, sha cb994552)
+    e5/tokenizer_config.json OK (penuh 443 byte, sha a1d6bc87)
+    e5/tokenizer.json OK (penuh 17082730 byte, sha 0b44a9d7)
+    e5/onnx/model_quantized.onnx OK (Range 1 MB, total 118308185, prefix 6b8f1e5c)
+    ort-wasm-simd-threaded.asyncify.mjs OK (penuh 53057 byte, sha 3d1c8599)
+    ort-wasm-simd-threaded.asyncify.wasm OK (Range 1 MB, total 26781914, prefix d94a2893)
+    modnet-fp16.onnx OK (Range 1 MB, total 12984781, prefix 7c75a1c9)
+    ort.min.mjs OK (penuh 367950 byte, sha 0ca19c22)
+    dfn3-bg.wasm OK (Range 1 MB, total 16418651, prefix cfd8b213)
+    dfn3-model.tar.gz OK (penuh 7983136 byte, sha c94d91f7)
+dasar R24 OK (model AI: modnet Range 1 MB + ort.min.mjs penuh)
+dasar R25 OK (peredam derau: dfn3-bg Range 1 MB + model penuh)
+dasar R26 OK (4 aset tesseract penuh: esm, worker, core 3,9 MB, ind 1,2 MB)
+dasar R27 OK (transformers + 4 aset E5: 3 kecil penuh + tokenizer 17 MB + onnx Range)
+dasar R28 OK (asyncify.mjs penuh + asyncify.wasm Range 1 MB)
+GERBANG ASET ONLINE LOLOS (15 titik; ekspektasi dari tabel patcher payload)
+
+== gerbang lokal: 66 berkas GUARD (nilai dari H-table patcher) ==
+GUARD worker/src/index.ts OK (d9075cbd, pasca-R24-B1)
+GUARD worker/src/models.ts OK (7dd1d67d, pasca-R28)
+GUARD worker/src/env.ts OK (79e5cc9a, pasca-R22)
+GUARD worker/src/util.ts OK (1e1dac13, pasca-R23)
+GUARD worker/src/mediastore.ts OK (73480530, pasca-R28)
+GUARD worker/src/media.ts OK (b62c2815, pasca-R25)
+GUARD src/lib/pwa.ts OK (b8dcc536, pasca-R29)
+GUARD src/lib/photoeditor.ts OK (0b760468, Rilis-39 editor foto)
+GUARD src/components/PhotoEditor.tsx OK (bcb8f820, Rilis-39 editor foto)
+GUARD src/lib/copyclip.ts OK (cafa7830, pasca-R23)
+GUARD src/lib/audiostudio.ts OK (bda8c6d1, R20-R22)
+GUARD src/lib/cutout.ts OK (a58becbb, pasca-R24-B2)
+GUARD src/lib/denoise.ts OK (d3e236a9, pasca-R25)
+GUARD src/lib/ocr.ts OK (d84ef61b, R26 mesin OCR)
+GUARD src/lib/db.ts OK (84172009, basis IDB utama v3)
+GUARD src/lib/blobstore.ts OK (fda33d09, pra-R47)
+GUARD src/lib/ocrcorpus.ts OK (3287ccb9, R30 korpus OCR)
+GUARD src/lib/phash.ts OK (5a47ea59, R31 indeks pHash)
+GUARD src/lib/semantic.ts OK (23f1d29f, Rilis-32 label pintar)
+GUARD src/lib/slabels.ts OK (7aad87c7, Rilis-32 label pintar)
+GUARD src/lib/sstats.ts OK (43d1b673, Rilis-33 dasbor)
+GUARD src/lib/localclean.ts OK (151c9b9c, Rilis-34 bersih salinan)
+GUARD src/components/Dialog.tsx OK (2a1f4936, Rilis-36 tombol X/Esc)
+GUARD src/components/InfoDot.tsx OK (4b52f1ba, Rilis-36 ikon info)
+GUARD src/components/AudioRecorder.tsx OK (72664a3f, Rilis-36 rekam audio)
+GUARD src/camera/useCamera.ts OK (bf41e1db, Rilis-40 kamera 30fps)
+GUARD src/lib/videostudio.ts OK (ce32dbfb, Rilis-40 cap ladder)
+GUARD src/components/SystemInfoModal.tsx OK (2e42efd5, Rilis-40 seksi video)
+GUARD worker/migrations/0009_video_profile.sql OK (4411d26f, Rilis-40 migrasi (SUDAH diterapkan))
+GUARD src/lib/videoeditor.ts OK (f76545fd, Rilis-41 editor video)
+GUARD src/components/VideoEditor.tsx OK (af7a8d2a, Rilis-41 editor video)
+GUARD worker/migrations/0010_device_sessions.sql OK (ba2d3c1d, Rilis-42 migrasi (SUDAH diterapkan))
+GUARD src/components/LockScreen.tsx OK (b414d994, Rilis-43 kunci layar)
+GUARD worker/migrations/0011_device_projects.sql OK (6ae1a0a7, Rilis-44 migrasi (SUDAH diterapkan))
+GUARD src/screens/AuthScreen.tsx OK (7569b05f, Rilis-44 deviceId login)
+GUARD src/screens/ListsScreen.tsx OK (e8a83974, Rilis-44 project dibatasi)
+GUARD src/lib/devicelock.ts OK (cdaeec97, Rilis-46 fix loop kunci layar)
+GUARD src/lib/update.ts OK (3bf601ec, Rilis-46 cek pembaruan (BARU R46))
+GUARD src/lib/search.ts OK (6b40cdce, karya R47 terpasang)
+GUARD shared/validation.ts OK (e639207e, karya R47 terpasang)
+GUARD shared/filename.ts OK (784a68cd, karya R47 terpasang)
+GUARD src/screens/ReviewScreen.tsx OK (5efdd77a, karya R47 terpasang)
+GUARD worker/src/photocopy.ts OK (8aa86c60, karya R47 terpasang)
+GUARD worker/migrations/0012_photo_extra_names.sql OK (688fba07, karya R47 terpasang (migrasi SUDAH diterapkan))
+GUARD src/styles/tokens.css OK (19b787c1, karya R48 terpasang)
+GUARD src/main.tsx OK (04540675, karya R48 terpasang)
+GUARD src/screens/CameraScreen.tsx OK (3e83b8fd, karya R49 terpasang)
+GUARD worker/src/uploads.ts OK (1931f4d7, karya R49 terpasang)
+GUARD worker/migrations/0013_device_capture_policy.sql OK (4b43a5e0, karya R49 terpasang (migrasi SUDAH diterapkan))
+GUARD src/lib/types.ts OK (5f64b170, karya R50 terpasang)
+GUARD src/lib/api.ts OK (eb72fb0a, karya R50 terpasang)
+GUARD src/lib/merge.ts OK (e62cd437, karya R50 terpasang)
+GUARD src/lib/sync.ts OK (7d3801df, karya R50 terpasang)
+GUARD worker/src/sync.ts OK (f9d8cafb, karya R50 terpasang)
+GUARD src/components/PreCapForm.tsx OK (7c2aad51, karya R50 terpasang)
+GUARD src/lib/precaphist.ts OK (7d9908bd, karya R50 terpasang (BARU R50))
+GUARD worker/migrations/0014_photo_starred.sql OK (332fc950, karya R50 terpasang (migrasi SUDAH diterapkan))
+GUARD worker/src/auth.ts OK (a65cbdf7, karya R51 terpasang (dasbor/ban/laporan di sisi server))
+GUARD worker/src/admin.ts OK (f5b6a0e7, karya R51 terpasang (rute admin baru))
+GUARD src/lib/csv.ts OK (c7652321, karya R51 terpasang (BARU R51 - ekspor CSV))
+GUARD worker/migrations/0015_device_ban_login_log.sql OK (0c76678a, karya R51 terpasang (migrasi SUDAH diterapkan))
+GUARD src/admin/AdminApp.tsx OK (1ebc96f3, karya UI1 terpasang (admin ber-tab))
+GUARD src/admin/admin.css OK (d031f2a7, karya UI1 terpasang (admin ber-tab))
+GUARD src/styles/app.css OK (c30592d7, karya UI1 terpasang (nol CSS baru R52))
+GUARD src/components/BottomNav.tsx OK (e1c6fe92, karya UI1 terpasang (navigasi ramping))
+GUARD src/components/Sidebar.tsx OK (a716d5ab, karya UI1 terpasang (sidebar PC))
+GUARD LOLOS (66 berkas basis v2.50 pasca-UI1 utuh)
+
+== jalankan patcher r52_patch.mjs (heap node diikat 1024 MB + verifikasi penuh + backup + rollback) ==
+========================================================================
+R52 PATCHER - Media Pro: HEIC otomatis (WASM self-hosted) + Kolase 1:1 + Ekspor A4 300 DPI + WebP hemat (target v2.51; KLIEN SAJA - 6 ganti + 7 BARU, tanpa migrasi)
+========================================================================
+Gerbang side file LOLOS (13 berkas payload utuh, sha OK)
+  GUARD worker/src/index.ts        OK (d9075cbd, pasca-R24-B1)
+  GUARD worker/src/models.ts       OK (7dd1d67d, pasca-R28)
+  GUARD worker/src/env.ts          OK (79e5cc9a, pasca-R22)
+  GUARD worker/src/util.ts         OK (1e1dac13, pasca-R23)
+  GUARD worker/src/mediastore.ts   OK (73480530, pasca-R28)
+  GUARD worker/src/media.ts        OK (b62c2815, pasca-R25)
+  GUARD src/lib/pwa.ts             OK (b8dcc536, pasca-R29)
+  GUARD src/lib/photoeditor.ts     OK (0b760468, Rilis-39 editor foto)
+  GUARD src/components/PhotoEditor.tsx OK (bcb8f820, Rilis-39 editor foto)
+  GUARD src/lib/copyclip.ts        OK (cafa7830, pasca-R23)
+  GUARD src/lib/audiostudio.ts     OK (bda8c6d1, R20-R22)
+  GUARD src/lib/cutout.ts          OK (a58becbb, pasca-R24-B2)
+  GUARD src/lib/denoise.ts         OK (d3e236a9, pasca-R25)
+  GUARD src/lib/ocr.ts             OK (d84ef61b, R26 mesin OCR)
+  GUARD src/lib/db.ts              OK (84172009, basis IDB utama v3)
+  GUARD src/lib/blobstore.ts       OK (fda33d09, pra-R47)
+  GUARD src/lib/ocrcorpus.ts       OK (3287ccb9, R30 korpus OCR)
+  GUARD src/lib/phash.ts           OK (5a47ea59, R31 indeks pHash)
+  GUARD src/lib/semantic.ts        OK (23f1d29f, Rilis-32 label pintar)
+  GUARD src/lib/slabels.ts         OK (7aad87c7, Rilis-32 label pintar)
+  GUARD src/lib/sstats.ts          OK (43d1b673, Rilis-33 dasbor)
+  GUARD src/lib/localclean.ts      OK (151c9b9c, Rilis-34 bersih salinan)
+  GUARD src/components/Dialog.tsx  OK (2a1f4936, Rilis-36 tombol X/Esc)
+  GUARD src/components/InfoDot.tsx OK (4b52f1ba, Rilis-36 ikon info)
+  GUARD src/components/AudioRecorder.tsx OK (72664a3f, Rilis-36 rekam audio)
+  GUARD src/camera/useCamera.ts    OK (bf41e1db, Rilis-40 kamera 30fps)
+  GUARD src/lib/videostudio.ts     OK (ce32dbfb, Rilis-40 cap ladder)
+  GUARD src/components/SystemInfoModal.tsx OK (2e42efd5, Rilis-40 seksi video)
+  GUARD worker/migrations/0009_video_profile.sql OK (4411d26f, Rilis-40 migrasi (SUDAH diterapkan))
+  GUARD src/lib/videoeditor.ts     OK (f76545fd, Rilis-41 editor video)
+  GUARD src/components/VideoEditor.tsx OK (af7a8d2a, Rilis-41 editor video)
+  GUARD worker/migrations/0010_device_sessions.sql OK (ba2d3c1d, Rilis-42 migrasi (SUDAH diterapkan))
+  GUARD src/components/LockScreen.tsx OK (b414d994, Rilis-43 kunci layar)
+  GUARD worker/migrations/0011_device_projects.sql OK (6ae1a0a7, Rilis-44 migrasi (SUDAH diterapkan))
+  GUARD src/screens/AuthScreen.tsx OK (7569b05f, Rilis-44 deviceId login)
+  GUARD src/screens/ListsScreen.tsx OK (e8a83974, Rilis-44 project dibatasi)
+  GUARD src/lib/devicelock.ts      OK (cdaeec97, Rilis-46 fix loop kunci layar)
+  GUARD src/lib/update.ts          OK (3bf601ec, Rilis-46 cek pembaruan (BARU R46))
+  GUARD src/lib/search.ts          OK (6b40cdce, karya R47 terpasang)
+  GUARD shared/validation.ts       OK (e639207e, karya R47 terpasang)
+  GUARD shared/filename.ts         OK (784a68cd, karya R47 terpasang)
+  GUARD src/screens/ReviewScreen.tsx OK (5efdd77a, karya R47 terpasang)
+  GUARD worker/src/photocopy.ts    OK (8aa86c60, karya R47 terpasang)
+  GUARD worker/migrations/0012_photo_extra_names.sql OK (688fba07, karya R47 terpasang (migrasi SUDAH diterapkan))
+  GUARD src/styles/tokens.css      OK (19b787c1, karya R48 terpasang)
+  GUARD src/main.tsx               OK (04540675, karya R48 terpasang)
+  GUARD src/screens/CameraScreen.tsx OK (3e83b8fd, karya R49 terpasang)
+  GUARD worker/src/uploads.ts      OK (1931f4d7, karya R49 terpasang)
+  GUARD worker/migrations/0013_device_capture_policy.sql OK (4b43a5e0, karya R49 terpasang (migrasi SUDAH diterapkan))
+  GUARD src/lib/types.ts           OK (5f64b170, karya R50 terpasang)
+  GUARD src/lib/api.ts             OK (eb72fb0a, karya R50 terpasang)
+  GUARD src/lib/merge.ts           OK (e62cd437, karya R50 terpasang)
+  GUARD src/lib/sync.ts            OK (7d3801df, karya R50 terpasang)
+  GUARD worker/src/sync.ts         OK (f9d8cafb, karya R50 terpasang)
+  GUARD src/components/PreCapForm.tsx OK (7c2aad51, karya R50 terpasang)
+  GUARD src/lib/precaphist.ts      OK (7d9908bd, karya R50 terpasang (BARU R50))
+  GUARD worker/migrations/0014_photo_starred.sql OK (332fc950, karya R50 terpasang (migrasi SUDAH diterapkan))
+  GUARD worker/src/auth.ts         OK (a65cbdf7, karya R51 terpasang (dasbor/ban/laporan di sisi server))
+  GUARD worker/src/admin.ts        OK (f5b6a0e7, karya R51 terpasang (rute admin baru))
+  GUARD src/lib/csv.ts             OK (c7652321, karya R51 terpasang (BARU R51 - ekspor CSV))
+  GUARD worker/migrations/0015_device_ban_login_log.sql OK (0c76678a, karya R51 terpasang (migrasi SUDAH diterapkan))
+  GUARD src/admin/AdminApp.tsx     OK (1ebc96f3, karya UI1 terpasang (admin ber-tab))
+  GUARD src/admin/admin.css        OK (d031f2a7, karya UI1 terpasang (admin ber-tab))
+  GUARD src/styles/app.css         OK (c30592d7, karya UI1 terpasang (nol CSS baru R52))
+  GUARD src/components/BottomNav.tsx OK (e1c6fe92, karya UI1 terpasang (navigasi ramping))
+  GUARD src/components/Sidebar.tsx OK (a716d5ab, karya UI1 terpasang (sidebar PC))
+  src/lib/compression.ts        : basis
+  src/lib/photos.ts sha = fa2048b012243ec1 (tak dikenal)
+  PERHATIAN: src/lib/photos.ts berisi versi ASING (fa2048b012243ec1, 28896 byte) - salinan: scripts/r52/asing-src__lib__photos.ts
+  src/lib/photos.ts             : asing
+  src/lib/settings.ts sha = be17884b73b55cd5 (tak dikenal)
+  PERHATIAN: src/lib/settings.ts berisi versi ASING (be17884b73b55cd5, 11099 byte) - salinan: scripts/r52/asing-src__lib__settings.ts
+  diff vs scripts/r52/settings-r52.ts (maks 60 baris pertama):
+    | --- /opt/fcam-rebuilt/scripts/r52/settings-r52.ts	1970-01-01 07:00:00.000000000 +0700
+    | +++ /opt/fcam-rebuilt/src/lib/settings.ts	2026-10-27 22:52:26.744364612 +0700
+    | @@ -1,4 +1,4 @@
+    | -export const APP_VERSION = '2.51'; // R52: HEIC auto-konversi WASM self-hosted + kolase 1:1 + ekspor A4 300 DPI + format foto hemat WebP; 2.50 = UI1 tampilan PC & lanskap dirapikan + admin ber-tab
+    | +export const APP_VERSION = '2.51'; // R52: ekspor A4 300 DPI + kolase 1:1 dari pilihan galeri + impor HEIC (mesin di-host sendiri); 2.50 = UI1 perapian PC & lanskap + admin ber-tab + pintasan admin + tombol galeri ikon-saja
+    |  export type Theme = 'dark' | 'light' | 'auto';
+    |  export interface PendingChild { name: string; className: string }
+    |  /** R47: persenjataan pra-jepret — pilihan anak & kegiatan SEBELUM memotret.
+    | @@ -83,7 +83,6 @@
+    |    pro: ProSettings;
+    |    ai: AiModules; // R35: saklar modul AI (per perangkat)
+    |    videoProfile: 'a' | 'b' | 'c'; // R40: profil kompresi video per perangkat (dibatasi admin workspace)
+    | -  photoWebp: boolean; // R52: format foto hemat WebP per perangkat (kompresi foto jadi .webp, ±12-30% lebih kecil; server menerima image/webp)
+    |    uiScale: UiScale; // R48: skala tampilan teks/tombol (per perangkat)
+    |    adminShortcut: boolean; // UI1: tampilkan pintasan "Halaman Admin" di menu Lainnya (HP) & sidebar (PC) — khusus perangkat admin, default nonaktif
+    |  }
+    | @@ -98,7 +97,7 @@
+    |    geo: false, wmOn: false, watermark: '', camTheme: 'focas',
+    |  };
+    |  
+    | -const DEFAULTS: Settings = { theme: 'dark', facing: 'environment', grid: false, activityName: '', lastCode: '', pendingChild: null, preCap: null, seq: true, pro: DEFAULT_PRO, ai: { ...DEFAULT_AI }, videoProfile: 'a', photoWebp: false, uiScale: 'normal', adminShortcut: false };
+    | +const DEFAULTS: Settings = { theme: 'dark', facing: 'environment', grid: false, activityName: '', lastCode: '', pendingChild: null, preCap: null, seq: true, pro: DEFAULT_PRO, ai: { ...DEFAULT_AI }, videoProfile: 'a', uiScale: 'normal', adminShortcut: false };
+    |  
+    |  /** R47: bersihkan persenjataan pra-jepret dari localStorage lama/rusak agar selalu valid. */
+    |  function sanitizePreCap(v: unknown): PreCap | null {
+    | @@ -121,11 +120,6 @@
+    |    return v === true;
+    |  }
+    |  
+    | -/** R52: bersihkan saklar WebP dari luar (localStorage lama / rusak) — nonaktif bawaan. */
+    | -function sanitizePhotoWebp(v: unknown): boolean {
+    | -  return v === true;
+    | -}
+    | -
+    |  /** R48: bersihkan skala tampilan dari luar (localStorage lama / rusak) — Normal bawaan. */
+    |  function sanitizeUiScale(v: unknown): UiScale {
+    |    return UI_SCALES.includes(v as UiScale) ? (v as UiScale) : 'normal';
+    | @@ -163,7 +157,7 @@
+    |  export function loadSettings(): Settings {
+    |    try {
+    |      const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    | -    return { ...DEFAULTS, ...raw, pro: sanitizePro(raw.pro), ai: sanitizeAi(raw.ai), videoProfile: sanitizeVideoProfile(raw.videoProfile), photoWebp: sanitizePhotoWebp(raw.photoWebp), preCap: sanitizePreCap(raw.preCap), uiScale: sanitizeUiScale(raw.uiScale), adminShortcut: sanitizeAdminShortcut(raw.adminShortcut) };
+    | +    return { ...DEFAULTS, ...raw, pro: sanitizePro(raw.pro), ai: sanitizeAi(raw.ai), videoProfile: sanitizeVideoProfile(raw.videoProfile), preCap: sanitizePreCap(raw.preCap), uiScale: sanitizeUiScale(raw.uiScale), adminShortcut: sanitizeAdminShortcut(raw.adminShortcut) };
+    |    } catch { return { ...DEFAULTS }; }
+    |  }
+    |  export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* */ } }
+    | 
+  src/lib/settings.ts           : asing
+  src/App.tsx                   : basis
+  src/screens/GalleryScreen.tsx sha = 9c053f4aba487690 (tak dikenal)
+  PERHATIAN: src/screens/GalleryScreen.tsx berisi versi ASING (9c053f4aba487690, 162771 byte) - salinan: scripts/r52/asing-src__screens__GalleryScreen.tsx
+  src/screens/GalleryScreen.tsx : asing
+  src/screens/SettingsScreen.tsx: basis
+  src/lib/heic.ts sha = 087d24fa52d4602b (tak dikenal)
+  PERHATIAN: src/lib/heic.ts berisi versi ASING (087d24fa52d4602b, 2019 byte) - salinan: scripts/r52/asing-src__lib__heic.ts
+  src/lib/heic.ts               : asing
+  src/lib/kolase.ts             : hilang
+  src/lib/a4export.ts           : hilang
+  src/components/KolaseMaker.tsx: hilang
+  src/components/A4ExportDialog.tsx: hilang
+  public/heic/libheif-bundle.mjs: hilang
+  public/heic/LICENSE           : hilang
+CATATAN R52: 4 berkas versi asing disimpan lalu AKAN DITIMPA versi R52: src/lib/photos.ts, src/lib/settings.ts, src/screens/GalleryScreen.tsx, src/lib/heic.ts
+GAGAL jujur: src/lib/heic.ts SUDAH ADA dengan isi berbeda (hash 087d24fa52d4602b) - R52 tidak menimpa berkas tak dikenal. Laporkan laporan ini.
+Laporan: /opt/fcam-rebuilt/scripts/r52/r52-patch-report.txt
+
+BLOK-R52 v2b: patcher berhenti jujur (exit 1) - tidak ada yang setengah jadi.
+Kirim: scripts/r52/r52-blok-report.txt + scripts/r52/r52-patch-report.txt

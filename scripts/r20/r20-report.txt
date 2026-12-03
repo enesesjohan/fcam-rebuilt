@@ -1,0 +1,100 @@
+========================================================================
+R20 - SUARA & AUDIO - PATCHER WORKER v2 (2026-10-18T22:37:51.209Z)
+Akar proyek : /opt/fcam-rebuilt
+========================================================================
+[1] Membaca tata letak proyek...
+  config wrangler: wrangler.jsonc (JSON)
+  entry worker  : worker/src/main.ts
+  folder src    : worker/src
+  migrasi       : worker/migrations (8 berkas)
+  D1            : binding=DB db=sekolah-lens-v2
+  tsconfig worker: worker/tsconfig.json
+  URL uji asap : https://focas.alfurqon.or.id
+[2] Mencari berkas target...
+  rute unggah   : worker/src/uploads.ts
+  validation    : shared/validation.ts
+[3] Cadangan (.r20bak — cadangan pertama dipertahankan)...
+  cadangan ada : shared/validation.ts.r20bak (identik dengan berkas kini — bersih)
+  cadangan ada : worker/src/uploads.ts.r20bak (identik dengan berkas kini — bersih)
+  perlu patch   : validation=YA , rute unggah=YA
+[4] Gerbang jangkar (bentuk kode nyata)...
+  ALLOWED_MIME  : array (3 entri gambar)
+  detectMime    : ada (deteksi gambar — TIDAK disentuh)
+  VIDEO_MIME    : array (2 entri)
+  MAX_VIDEO_BYTES: ada
+  detectMediaMime: rantai asli (gambar ?? video) — siap diperluas
+  impor validation: bentuk kini (detectMediaMime + isAllowedVideoMime) ✓
+  kind reserve  : bentuk asli (2-cabang)
+  maks ukuran   : bentuk asli (video/foto)
+  mimeOk reserve: bentuk asli
+  kind rmeta    : bentuk asli
+  kindOk        : x3 bentuk asli (3 jalur unggah)
+  pembanding mime: x3 bentuk asli
+  kind finalize : bentuk asli
+  label audit   : bentuk asli
+[5] Gerbang skema live (D1 remote)...
+  photos DDL terbaca (754 karakter)
+  photos: kolom kind ada, tanpa CHECK pembatas kind/mime -> aman untuk audio
+[6] Patch shared/validation.ts...
+  +AUDIO_MIME (4 mime) +MAX_AUDIO_BYTES (50 MB) +detectAudioMime +isAllowedAudioMime
+  detectMediaMime += ?? detectAudioMime
+[7] Patch worker/src/uploads.ts...
+  impor += isAllowedAudioMime, MAX_AUDIO_BYTES
+  +pembantu r20MimeOk + r20AudioDetOk
+  kind reserve 3-cabang: diterapkan
+  maks ukuran reserve 3-cabang: diterapkan
+  mimeOk reserve 3-cabang: diterapkan
+  kind rmeta 3-cabang: diterapkan
+  kindOk x3 sadar-audio: diterapkan
+  pembanding mime x3 -> r20MimeOk: diterapkan
+  kind INSERT finalize 3-cabang: diterapkan
+  label audit audio_upload: diterapkan
+  ditulis      : shared/validation.ts worker/src/uploads.ts
+[8] Verifikasi baca-ulang...
+  OK   AUDIO_MIME (4 mime audio)
+  OK   MAX_AUDIO_BYTES 50 MB (tepat sekali)
+  OK   detectAudioMime: wav + mp3 (ID3 & frame-sync)
+  OK   isAllowedAudioMime terdefinisi
+  OK   detectMediaMime += audio
+  OK   REGRESI: detectMime gambar utuh (jpeg/png/webp)
+  OK   REGRESI: ALLOWED_MIME tetap 3 gambar (tanpa audio)
+  OK   impor isAllowedAudioMime + MAX_AUDIO_BYTES
+  OK   r20MimeOk terdefinisi sekali + terpakai >= 3
+  OK   r20AudioDetOk terpakai x3
+  OK   kindOk baru x3 (video/foto asli tetap)
+  OK   tidak ada pembandingan mime lama tersisa
+  OK   kind reserve 3-cabang
+  OK   kind rmeta 3-cabang
+  OK   kind INSERT finalize 3-cabang
+  OK   label audit (audio_upload / fallback jujur)
+[9] Uji keras (tsc worker + build klien)...
+$ npx tsc --noEmit -p "worker/tsconfig.json"   [cwd: ]
+$ npm run build   [cwd: ]
+  semua uji lolos
+[10] Deploy worker...
+$ npx wrangler deploy   [cwd: ]
+[11] Uji asap...
+  OK   aplikasi utama hidup -> 200
+  OK   R17 share ping tetap 200 -> 200
+  GAGAL endpoint unggah menjawab (tanpa login -> 401) -> 403
+========================================================================
+Ada uji asap yang gagal (mungkin R20_BASE belum sesuai?) — lihat r20-report.txt.
+Rollback tersedia di bawah bila ingin membatalkan.
+========================================================================
+SELESAI. Worker kini menerima media audio (webm/mp4/wav/mpeg, maks 50 MB).
+  Foto & video: perilaku TIDAK berubah (cabang asli tetap, patch hanya additif).
+  Lanjutkan / ulangi blok klien R20 (audiostudio, AudioRecorder, galeri, dst.).
+========================================================================
+ROLLBACK (jalankan bila ingin membatalkan patch worker R20):
+  cp /opt/fcam-rebuilt/shared/validation.ts.r20bak /opt/fcam-rebuilt/shared/validation.ts
+  cp /opt/fcam-rebuilt/worker/src/uploads.ts.r20bak /opt/fcam-rebuilt/worker/src/uploads.ts
+  cd /opt/fcam-rebuilt && npm run build
+  cd /opt/fcam-rebuilt && npx wrangler deploy
+========================================================================
+CATATAN JUJUR:
+  - Audio <= 25 MB lewat jalur buffer; 25-50 MB lewat jalur streaming (keduanya
+    sudah tervalidasi keluarga kontainer webm/mp4 + tanda tangan WAV/MP3).
+  - Rekam (maks 10 mnt, +-10 MB) dan ekstrak WAV (maks 5 mnt, +-19 MB) selalu aman.
+  - Album berbagi (R17) tetap hanya menampilkan foto/video — audio tidak bisa
+    dimasukkan ke album (sisi klien sudah menyaringnya).
+  - Thumbnail: audio tidak mengunggah thumbnail (jaminan detectMime gambar tetap).

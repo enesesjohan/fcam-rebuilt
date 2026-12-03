@@ -1,0 +1,63 @@
+========================================================================
+R20 - SUARA & AUDIO - BLOK 5b KLIEN (2026-10-19T04:40:39Z)
+Akar proyek : /opt/fcam-rebuilt
+========================================================================
+
+[0] Tata letak proyek...
+  tata letak OK (src/ shared/ worker/ ada)
+
+[1] Gerbang 1 — BLOK 4+5a terpasang (9 berkas klien harus persis R20):
+  R20-OK   shared/filename.ts
+  R20-OK   src/lib/types.ts
+  R20-OK   src/lib/settings.ts
+  R20-OK   src/lib/api.ts
+  R20-OK   src/lib/albums.ts
+  R20-OK   src/lib/audiostudio.ts
+  R20-OK   src/components/AudioRecorder.tsx
+  R20-OK   src/lib/photos.ts
+  R20-OK   src/screens/ReviewScreen.tsx
+
+[2] Gerbang 2 — dependensi R17-R19 (17 berkas, dari impor nyata GalleryScreen R20):
+  ok      src/components/Bar.tsx
+  ok      src/components/ContextMenu.tsx
+  ok      src/components/FrameStrip.tsx
+  ok      src/components/SystemInfoModal.tsx
+  ok      src/components/VirtualGrid.tsx
+  ok      shared/validation.ts
+  ok      shared/quota.ts
+  ok      src/lib/blobstore.ts
+  ok      src/lib/db.ts
+  ok      src/lib/hooks.ts
+  ok      src/lib/sync.ts
+  ok      src/lib/compression.ts
+  ok      src/lib/search.ts
+  ok      src/lib/toast.ts
+  ok      src/lib/moments.ts
+  ok      src/lib/videostudio.ts
+  ok      src/lib/qr.ts
+
+[3] Gerbang 3 — hash per-berkas (basis-ATAU-sudah-R20, idempoten):
+  BASIS-OK     src/screens/GalleryScreen.tsx  (3498b091274401d204010b218751309f78c58ad1b62ad743cc26814af6ee5afe)
+
+Semua gerbang lolos (G1=OK G2=OK G3=OK). Lanjut menulis berkas...
+
+[4] Penulisan berkas (cadangan .r20klien dipertahankan yang pertama):
+- src/screens/GalleryScreen.tsx : menulis...
+  cadangan : src/screens/GalleryScreen.tsx.r20klien
+  hash OK  : src/screens/GalleryScreen.tsx
+
+[5] Verifikasi akhir (1 berkas wajib = versi R20):
+  OK  src/screens/GalleryScreen.tsx
+
+[6] Pratinjau BLOK 6 — informatif saja, tidak memblokir:
+  src/styles/app.css : ADA, belum memuat blok R20 (BLOK 6 akan menambahkan)
+  package.json : script "deploy" ADA (BLOK 6 memakai npm run deploy)
+
+========================================================================
+VERDICT: SUKSES — 1 berkas ditulis, 0 dilewati (sudah R20).
+
+LANGKAH BERIKUTNYA:
+  1) Kirim isi laporan ini : cat scripts/r20/r20-blok5b-report.txt
+  2) BLOK 6 (CSS + build + deploy + uji asap) menyusul setelah saya cek laporan.
+  3) JANGAN jalankan npm run build sekarang — build hanya di BLOK 6.
+========================================================================

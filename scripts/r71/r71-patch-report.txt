@@ -1,0 +1,92 @@
+== R71 PATCHER — DUAL PANE LUAS (OPSI B: ambang 800px + galeri lanskap dibebaskan) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 7 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 48 berkas ==
+[OK] GUARD lolos (48 berkas basis utuh — worker + klien + hasil R70 tak tersentuh R71)
+
+== GERBANG 2c: syarat basis = pasca-R70 (v2.68) ==
+  settings.ts sha16 fa54128ae9549124 -> v2.68 pasca-R70 (offline rapi) — BASIS YANG BENAR utk R71
+
+== GERBANG 2b: precheck per berkas (basis v2.68 / re-run v2.69) ==
+  src/lib/dualpane.ts -> BASIS v2.68 live (dualpane.ts R60 — tak tersentuh R61-R70) (84bab2d6b56bf522) -> backup .r71 lalu timpa
+  src/lib/orient.ts -> BASIS v2.68 live (orient.ts R67 — tak tersentuh R68-R70) (87f8d2f6f1096d11) -> backup .r71 lalu timpa
+  src/App.tsx -> BASIS v2.68 live (App.tsx R70 — banner offline) (10a42dda032512a6) -> backup .r71 lalu timpa
+  src/styles/app.css -> BASIS v2.68 live (app.css R70) (c5764fbaf2c312cf) -> backup .r71 lalu timpa
+  src/lib/settings.ts -> BASIS v2.68 (R70) (fa54128ae9549124) -> backup .r71 lalu timpa
+  tests/dualpane.test.ts -> BASIS v2.68 live (dualpane.test.ts R60 — tak tersentuh R61-R70) (b146c5928f3b10e0) -> backup .r71 lalu timpa
+  tests/orient.test.ts -> BASIS v2.68 live (orient.test.ts R67 — tak tersentuh R68-R70) (f51d976be7b634c8) -> backup .r71 lalu timpa
+
+Jeda 3 detik (R71_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] src/lib/dualpane.ts -> .r71 (keep-first)
+  [PASANG] src/lib/dualpane.ts (2160B, sha16 3c9a37ce0e0bfa0b) — MODIF R71 — DUAL_PANE_MIN_PX 960 -> 800: zona dual pane galeri dilebarkan (HP besar lanskap 812-844px & tablet besar tegak 810-834px); breakpoint sidebar/bnav PC tetap 960px — tak ikut pindah; selaras dgn @media app.css (satu angka, dua tempat, satu sumber)
+  [BACKUP] src/lib/orient.ts -> .r71 (keep-first)
+  [PASANG] src/lib/orient.ts (3819B, sha16 aa85cf0f8fc965d7) — MODIF R71 — fungsi murni BARU landBlockActive(screen, landscape, wide): kunci lanskap R67 kini tahu lebar layar — Galeri dibebaskan dari kartu 'putar tegak' BILA layak dual pane (>=800px); layar lain & HP kecil lanskap tetap R67 seperti sediakala (diuji tests/orient.test.ts)
+  [BACKUP] src/App.tsx -> .r71 (keep-first)
+  [PASANG] src/App.tsx (18442B, sha16 ffd2a82763eda0d5) — MODIF R71 — landBlocked kini memakai landBlockActive (orient.ts) + useDualPane (real-time matchMedia, tanpa reload): Galeri lanskap lebar tetap hidup; basis = hasil R70 (banner offline)
+  [BACKUP] src/styles/app.css -> .r71 (keep-first)
+  [PASANG] src/styles/app.css (86553B, sha16 2354342848cc44e3) — MODIF R71 — blok dual pane R60: @media (min-width: 960px) -> 800px (hanya zona dual pane; breakpoint sidebar/bnav 960px tak tersentuh); .sheet tetap overflow-y:auto = panel aman digulir di layar pendek
+  [BACKUP] src/lib/settings.ts -> .r71 (keep-first)
+  [PASANG] src/lib/settings.ts (16353B, sha16 8be1715bf7531676) — MODIF R71 — APP_VERSION 2.68 -> 2.69 (dual pane luas: ambang 800px + kunci lanskap galeri dilepas bila lebar)
+  [BACKUP] tests/dualpane.test.ts -> .r71 (keep-first)
+  [PASANG] tests/dualpane.test.ts (2506B, sha16 4316222d127c932e) — MODIF R71 — ambang 800: HP kecil lanskap (667/740/768) tetap satu panel; HP besar lanskap (812/844) = dual pane (sasaran); tablet besar tegak (810/834) = bonus; query '(min-width: 800px)' selaras app.css
+  [BACKUP] tests/orient.test.ts -> .r71 (keep-first)
+  [PASANG] tests/orient.test.ts (3477B, sha16 cbb3cbe0991d045c) — MODIF R71 — suite BARU landBlockActive (6 uji): galeri lanskap lebar dibebaskan, HP kecil lanskap tetap kartu, layar lain tetap dikunci walau lebar, kamera tak pernah dikunci, tegak/PC bebas; suite R67 lama dipertahankan
+
+== LANGKAH 4: vitest (343 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (343 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-BZ4EaEnF.js (bundel baru) (status 200)
+  [OK] GET /sw.js (harus v17) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+[OK] asap 9 titik lolos
+
+== RINGKASAN R71 ==
+Terpasang : 7 file
+Skip      : 0 file (sudah versi R71)
+STATUS: SUKSES — R71 klien terpasang & terdeploy.
+
+PENTING PASCA-PASANG: buka aplikasi ONLINE satu kali per perangkat supaya
+SW v17 (R70) menyegarkan shell ke build R71. Setelah itu dual pane baru aktif.
+
+Uji manual (HP staf / PC, setelah buka online 1x pasca-R71):
+  1. PC: buka Galeri (jendela maximize) -> klik foto: panel Detail menempel
+     di kanan, kisi tetap hidup di kiri (klik kartu lain = foto berganti).
+  2. HP BESAR: buka Galeri sambil tegak -> PUTAR mendatar: galeri TETAP
+     hidup (bukan kartu "putar tegak") + klik foto = panel kanan dual pane.
+     (Panel di layar pendek memang lebih rapat — bagian bawah bisa digulir.)
+  3. HP KECIL saat mendatar: tetap kartu "Putar HP ke posisi tegak" (R67
+     tak berubah — <800px memang tak muat dua panel yang berarti).
+  4. Tablet besar tegak (>=810px): bonus — klik foto = dual pane juga.
+  5. Layar Daftar/Pengaturan/Ulas/Ruang Kendali saat mendatar: tetap kartu
+     R67 seperti sediakala (hanya Galeri yang dibebaskan R71).
+  6. PC lanskap sempit 800-959px (jendela tak maximize): dual pane ikut
+     aktif lebih dini — panel muncul begitu lebar >=800px.
+
+Rollback: pulihkan .r71 (cp file.r71 file) utk 7 berkas, lalu
+npm run build && npx wrangler deploy.
+
+Selesai: 2026-10-31T06:01:59.398Z (exit 0)

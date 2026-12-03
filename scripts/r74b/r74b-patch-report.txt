@@ -1,0 +1,71 @@
+== R74b PATCHER — HOTFIX LOGIN APK (lapisan kedua origin: assertSameOrigin) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 3 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 60 berkas ==
+[OK] GUARD lolos (60 berkas — 48 warisan R72..R74 + 12 berkas R74 terpin)
+
+== GERBANG 2c: syarat basis = pasca-R74 (v2.71) ==
+  settings.ts sha16 9d533a09edeccc00 -> v2.71 pasca-R74 (konektivitas native) — BASIS YANG BENAR utk R74b
+
+== GERBANG 2b: precheck per berkas (basis v2.71 / re-run v2.72) ==
+  worker/src/auth.ts -> BASIS basis v2.71 pasca-R74 (4ecad017a723c152) -> backup .r74b lalu timpa
+  src/lib/settings.ts -> BASIS basis v2.71 pasca-R74 (9d533a09edeccc00) -> backup .r74b lalu timpa
+  tests/native-origin.test.ts -> HILANG (memang baru — wajar) -> pasang baru
+
+Jeda 3 detik (R74B_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] worker/src/auth.ts -> .r74b (keep-first)
+  [PASANG] worker/src/auth.ts (19077B, sha16 588aa6c5a691dc03) — MODIF R74b — assertSameOrigin: POST dari origin shell native (NATIVE_ORIGINS) dikecualikan dari cek same-origin (akar bug APK #2 'Permintaan ditolak.'); situs lain tetap ditolak bad_origin
+  [BACKUP] src/lib/settings.ts -> .r74b (keep-first)
+  [PASANG] src/lib/settings.ts (18887B, sha16 0c0493960e4538d5) — MODIF R74b — APP_VERSION 2.71 -> 2.72 + catatan R74b (nomor versi saja; perilaku web nol berubah)
+  [PASANG] tests/native-origin.test.ts (3322B, sha16 9032bb9821d52014) — BARU R74b — 9 uji lapisan CSRF: origin native lolos, asing/tanpa-origin/tanpa-host ditolak 403 bad_origin, GET/HEAD bebas, ALLOWED_HOSTS dihormati
+
+== LANGKAH 4: vitest (362 uji — 353 warisan+R74 + 9 native-origin, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (362 uji — 353 warisan+R74 + 9 native-origin, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi (11 titik — inti: login APK tak ditolak lagi) ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-C8Z9l2fS.js (bundel baru v2.72) (status 200)
+  [OK] GET /sw.js (harus v17, tak berubah) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/auth/login Origin native -> BUKAN bad_origin (INTI R74b) (status 401, error=invalid_credentials)
+  [OK] POST /api/auth/login Origin ASING -> tetap 403 bad_origin (negatif) (status 403, error=bad_origin)
+  [OK] POST /api/auth/login TANPA Origin -> tetap 403 bad_origin (negatif) (status 403, error=bad_origin)
+  [OK] OPTIONS preflight Origin native -> 204 (regresi R74) (status 204)
+  [OK] GET /api/branding Origin native -> 200 + ACAO (regresi R74) (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /admin halaman (200) (status 200)
+[OK] asap 11 titik lolos
+
+== RINGKASAN R74b ==
+Terpasang : 3 file
+Skip      : 0 file (sudah versi R74b)
+STATUS: SUKSES — R74b hotfix login APK terpasang & terdeploy (v2.72).
+
+PENTING PASCA-PASANG: APK #2 yang sudah di HP TIDAK perlu dibangun ulang
+  (perbaikan murni sisi server). Cukup buka aplikasi Focas di HP dan
+  COBA LOGIN LAGI dengan kode workspace + PIN yang benar — seharusnya
+  masuk. Kamera/motret & sinkron ikut terbuka (semua rute tulis lewat
+  cek origin yang sama). Web/PWA nol perubahan perilaku (nomor versi jadi
+  2.72 di Pengaturan).
+
+Rollback: cp worker/src/auth.ts.r74b worker/src/auth.ts && cp src/lib/settings.ts.r74b src/lib/settings.ts && rm tests/native-origin.test.ts; npm run build && npx wrangler deploy.
+
+Selesai: 2026-11-02T04:03:19.183Z (exit 0)

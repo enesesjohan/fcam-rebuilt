@@ -1,0 +1,21 @@
+export const MAX_PHOTO_BYTES = 25_000_000;
+export const MAX_VIDEO_BYTES = 80_000_000; // batas aman di bawah 100 MB (batas body request)
+export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const VIDEO_MIME = ['video/webm', 'video/mp4'] as const;
+export const AUDIO_MIME = ['audio/webm', 'audio/mp4', 'audio/wav', 'audio/mpeg', 'audio/ogg'] as const; // R20: audio, R21: +ogg
+export const MAX_AUDIO_BYTES = 50_000_000; // R20: audio — harus sama dengan cap klien (audiostudio)
+/** Deteksi AUDIO: WAV (RIFF/WAVE), MP3 (ID3v2 / frame-sync), OGG (OggS — R21). Audio dalam kontainer
+ *  WebM/MP4 tidak bisa dibedakan dari video lewat magic bytes — keluarga kontainer
+ *  ditangani r20MimeOk di rute unggah. */
+export function detectAudioMime(b: Uint8Array): string | null {
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b[8] === 0x57 && b[9] === 0x41 && b[10] === 0x56 && b[11] === 0x45) return 'audio/wav';
+  if (b.length >= 3 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) return 'audio/mpeg';
+  if (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0) return 'audio/mpeg';
+  if (b.length >= 4 && b[0] === 0x4f && b[1] === 0x67 && b[2] === 0x67 && b[3] === 0x53) return 'audio/ogg'; // R21: sihir OggS
+  return null;
+}
+export const isAllowedAudioMime = (m: unknown): m is (typeof AUDIO_MIME)[number] =>
+  typeof m === 'string' && (AUDIO_MIME as readonly string[]).includes(m.split(';')[0]);
+
+type R = { ok: true; value: string } | { ok: false; error: string };

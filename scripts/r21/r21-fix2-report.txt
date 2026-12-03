@@ -1,0 +1,88 @@
+== R21 FIX-2: forensik singkat ==
+sharepages-r21.ts: 565 brs, 33785 B, sha 272d4b678da6f3fe4c1c26ba823855015d6f2ccac9944be7082c038a9b21f0cf
+r21-validation.ts: 21 brs, 1584 B, sha babdbb2366271115184809e35d3ea371526c554b950a710206a39b5032cc4fd7
+r21_patch.mjs: 360 brs, 17786 B, sha 83e9fe3a7663bec459d308886d970d8c469b9807c87666afc30b2ccdf12093e3
+== unduh payload (3 berkas R21 terkompres) ==
+coba mirror: https://paste.rs/p13eM
+unduh OK dari: https://paste.rs/p13eM
+== gerbang sha payload ==
+sha payload: 82e368b9d7f21bcdc720599e56e63f1902c30e9ab815f646be784dda1d27ba6f
+sha payload OK
+== ekstrak + gerbang isi ==
+payload scripts/r21/sharepages-r21.ts: sha OK
+payload scripts/r21/r21-validation.ts: sha OK
+payload scripts/r21/r21_patch.mjs: sha OK
+== pasang 3 berkas (idempoten, cadangan .broken1) ==
+cadangan kondisi rusak: scripts/r21/sharepages-r21.ts.broken1
+pasang: scripts/r21/sharepages-r21.ts OK
+cadangan kondisi rusak: scripts/r21/r21-validation.ts.broken1
+pasang: scripts/r21/r21-validation.ts OK
+cadangan kondisi rusak: scripts/r21/r21_patch.mjs.broken1
+pasang: scripts/r21/r21_patch.mjs OK
+== jalankan patcher (idempoten, gerbang+rollback sendiri) ==
+========================================================================
+R21 PATCHER — Tuntaskan audio (sisi worker)
+========================================================================
+  ROOT       : /opt/fcam-rebuilt
+  validation : shared/validation.ts  a93050e3
+  share      : worker/src/share.ts  (live, hash tak terprakira by-design)
+  sharepages : worker/src/sharepages.ts  c73cda86
+  side R21   : validation f83d7ea7 | sharepages 345331f5
+========================================================================
+[1] GERBANG PRA-STATE
+  validation.ts : basis (a93050e3)
+  sharepages.ts : live (c73cda86)
+  anchor cfgFile     : 1 (pra 1 / pasca 1)
+  anchor kindCfg     : 0 (pra 0 / pasca 1)
+  anchor lpType      : 1 (pra 1 / pasca 0)
+  anchor lpTypeR21   : 0 (pra 0 / pasca 1)
+  anchor takenSel    : 1 (pra 1 / pasca 1)
+  anchor kindSelDef  : 0 (pra 0 / pasca 1)
+  anchor lpSel       : 1 (pra 1 / pasca 0)
+  anchor lpSelR21    : 0 (pra 0 / pasca 1)
+  anchor selCol      : 1 (pra 1 / pasca 1)
+  anchor kindColDef  : 0 (pra 0 / pasca 1)
+  anchor candSel     : 1 (pra 1 / pasca 0)
+  anchor candSelR21  : 0 (pra 0 / pasca 1)
+  anchor mapOld      : 2 (pra 2 / pasca 0)
+  anchor mapNew      : 0 (pra 0 / pasca 2)
+  anchor verOld      : 1 (pra 1 / pasca 0)
+  anchor verNew      : 0 (pra 0 / pasca 1)
+  share.ts     : basis
+Pra-state LOLOS (basis / basis / live)
+========================================================================
+[2] GERBANG D1 — photos.kind
+  D1: DB -> sekolah-lens-v2
+  photos DDL mengandung kolom kind: true (npx wrangler d1 execute --remote)
+========================================================================
+[3] PATCH
+  validation.ts -> R21  (cadangan .r21bak, hash pasca f83d7ea7)
+  share.ts -> R21  (cadangan .r21bak, hash pasca 60477c11)
+  sharepages.ts -> R21  (cadangan .r21bak, hash pasca 345331f5)
+  berubah run ini: shared/validation.ts, worker/src/share.ts, worker/src/sharepages.ts
+========================================================================
+[4] BUILD
+  npm run build OK (log r21-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r21-deploy.log)
+========================================================================
+[6] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                    -> 200  OK
+  GET  /api/share/ping      -> OK (r17.3)
+  POST /api/uploads/reserve  -> 403  OK (terlindungi)
+========================================================================
+[7] VERDICT
+  hash validation.ts : f83d7ea7a2ecf334448b4878279e0a4a1175f8bf248a5e2202d44af386847769
+  hash sharepages.ts : 345331f5e9d8d2817195943eb0f007c9e4bf5425a9c110a5d4bbd534b1a46dac
+pra-state : basis / basis / live
+D1 kind   : true (npx wrangler d1 execute --remote)
+asap      : semua OK
+VERDICT: SUKSES — R21 WORKER TERPASANG & TERDEPLOY
+Lanjut: blok klien R21 (albums / GalleryScreen / audiostudio / photos / filename / settings 2.19).
+Laporan: /opt/fcam-rebuilt/scripts/r21/r21-patch-report.txt
+patcher exit: 0
+VERDICT FIX-2: SELESAI - sisi worker R21 terpasang.
+Kirim ke saya: r21-fix2-report.txt dan r21-patch-report.txt.
+AKHIR FIX-2 - blok utuh sampai baris terakhir

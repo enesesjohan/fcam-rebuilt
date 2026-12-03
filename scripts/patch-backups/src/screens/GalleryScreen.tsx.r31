@@ -1,0 +1,2025 @@
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowDownUp, Camera, CheckSquare, ChevronRight, ClipboardPaste, Copy, Download, ExternalLink, Eye, FileText, Folder, FolderInput, FolderPlus, Grip, Info, LayoutGrid, List, MapPin, Mic, Music, Pencil, QrCode, RefreshCw, Rows3, ScanText, Scissors, Search, Share2, SlidersHorizontal, Sparkles, Tag, Trash2, Upload, X } from 'lucide-react';
+import { Bar } from '../components/Bar';
+import { ContextMenu, type CtxItem } from '../components/ContextMenu';
+import { FrameStrip } from '../components/FrameStrip';
+import { SystemInfoModal } from '../components/SystemInfoModal';
+import { VirtualGrid } from '../components/VirtualGrid';
+import { validateClass } from '../../shared/validation';
+import { getBlob } from '../lib/blobstore';
+import { api } from '../lib/api';
+import { listPhotos, listProjects, pruneThumbs } from '../lib/db';
+import { useDb, useObjectUrl } from '../lib/hooks';
+import { bulkEditMeta, bulkRemove, downloadFull, ensureThumb, exportAllZip, exportPhoto, exportVideoFrame, importMediaFile, prefetchExportBlob, removePhoto, sharePhoto, shareSelected } from '../lib/photos';
+import { retryAll, getSyncStatus, subscribeSync } from '../lib/sync';
+import { getWorkspaceCompression } from '../lib/compression';
+import { NOPROJ, photoMatches, sortPhotos, tokenize, type Filters, type SortDir, type SortKey } from '../lib/search';
+import { toast } from '../lib/toast';
+import type { Account, FolderRec, PhotoRec } from '../lib/types';
+import type { Settings } from '../lib/settings';
+// R22: folder galeri
+import { childFolders, fetchFolders, folderLabel, folderPath, moveSelectedToFolder, readFolderCache, writeFolderCache } from '../lib/folders';
+// R23: salin/tempel fisik + tarik-lepas antar folder
+import { copyPhotosToFolder } from '../lib/copyclip';
+// R24: potong latar (cutout AI di perangkat)
+import { CUTOUT_MODELS, cutoutOne, pickDefaultModel, saveCutoutPhoto, type CutoutModel } from '../lib/cutout';
+// R25: bersihkan suara (peredam derau AI di perangkat)
+import { DENOISE_LEVELS, DEFAULT_DENOISE_LEVEL, denoiseToWav, denoiseSupported, planDenoise, saveDenoisedAudio, type DenoiseLevel } from '../lib/denoise';
+// R26: baca teks di foto (OCR AI di perangkat)
+import { countWords, ocrPhoto, ocrSupported } from '../lib/ocr';
+// R27: pencarian pintar (semantik e5-small, AI di perangkat)
+import { applySimCut, rankByMeaning, SEM_MIN_SIM, smartSupported } from '../lib/semantic';
+import { formatBytes } from '../../shared/quota';
+// Rilis 18b: album berbagi (R17), QR mandiri, tag momen video, filter lokasi
+import {
+  ALBUM_STATUS_TEXT, DURATIONS, EXTENDS, MAX_ALBUM_TITLE, albumShareText, albumUrlAbsolute,
+  createAlbum, deleteAlbum, extendAlbum, fmtRemaining, isAlbumOpen, listAlbums, pickAlbumReady,
+  resetShareBaseCache, revokeAlbum, validateAlbumPin, validateAlbumTitle, type ShareAlbum,
+} from '../lib/albums';
+import { addMoment, fmtTs, getMoments, pruneMoments, removeMoment, type MomentTag } from '../lib/moments';
+// Rilis 19: studio video — strip film + potong salinan
+import { fmtDur, MIN_TRIM_SEC, planTrim, saveTrimmedVideo, trimVideo } from '../lib/videostudio';
+import { qrMatrix } from '../lib/qr';
+// Rilis 20: suara & audio — rekam, ekstrak suara video, pemutar
+import { extractAudioWav, MAX_EXTRACT_SEC, planExtract, saveAudioCopy, wavBytesFor } from '../lib/audiostudio';
+import { AudioRecorder } from '../components/AudioRecorder';
+// R29: dialog aplikasi (pengganti confirm/alert/prompt browser)
+import { appConfirm } from '../components/Dialog';
+// R30: korpus teks OCR — hasil baca teks tersimpan lokal & ikut dicari
+import { OCR_BULK_MAX, ocrAll, ocrDelete, ocrPrune, ocrSave, onOcrChange, pickOcrTargets, planOcrSave, type OcrEntry } from '../lib/ocrcorpus';
+
+type F = 'all' | 'review' | 'pending' | 'synced' | 'failed';
+const FILTERS: [F, string][] = [['all', 'Semua'], ['review', 'Perlu nama'], ['pending', 'Menunggu'], ['synced', 'Tersinkron'], ['failed', 'Gagal']];
+const matchS = (f: F, p: PhotoRec) => p.state !== 'delete_pending' && (
+  f === 'all' || (f === 'review' && p.state === 'needs_review') || (f === 'pending' && (p.state === 'ready_to_upload' || p.state === 'uploading')) ||
+  (f === 'synced' && p.state === 'synced') || (f === 'failed' && (p.state === 'upload_failed' || p.state === 'quota_blocked')));
+const label = (p: PhotoRec) => (p.state === 'synced' && p.loc === 'none' ? 'Di cloud' : ({ needs_review: 'Perlu nama', ready_to_upload: 'Antre', uploading: 'Mengunggah', synced: 'Cloud ✓', upload_failed: 'Gagal', quota_blocked: 'Kuota penuh', delete_pending: 'Menghapus' }[p.state]));
+const cls = (s: PhotoRec['state']) => (s === 'synced' ? 'synced' : s === 'upload_failed' || s === 'quota_blocked' ? 'failed' : 'pend');
+/** Rilis 20: deteksi media audio — cek kind DAN mime (tahan terhadap data lama/remote). */
+const isAudio = (p: PhotoRec) => p.kind === 'audio' || p.mime.startsWith('audio/');
+
+type Preset = '' | 'today' | '7d' | '30d' | 'month';
+const PRESETS: [Preset, string][] = [['', 'Semua waktu'], ['today', 'Hari ini'], ['7d', '7 hari'], ['30d', '30 hari'], ['month', 'Bulan ini']];
+
+/** R30: status dialog "Indeks teks" (bangun korpus OCR massal). */
+type OcrBulkState = { open: boolean; busy: boolean; done: number; total: number; ok: number; fail: number; skip: number; words: number; label: string; pct: number | null; err: string };
+const OCR_BULK_IDLE: OcrBulkState = { open: false, busy: false, done: 0, total: 0, ok: 0, fail: 0, skip: 0, words: 0, label: '', pct: null, err: '' };
+function presetRange(p: Preset): { from: number | null; to: number | null } {
+  const n = new Date();
+  const day = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+  if (p === 'today') return { from: day, to: null };
+  if (p === '7d') return { from: day - 6 * 86400000, to: null };
+  if (p === '30d') return { from: day - 29 * 86400000, to: null };
+  if (p === 'month') return { from: new Date(n.getFullYear(), n.getMonth(), 1).getTime(), to: null };
+  return { from: null, to: null };
+}
+const SORTS: [SortKey, string][] = [
+  ['captured', 'Waktu ambil'], ['name', 'Nama anak'], ['class', 'Kelas'],
+  ['size', 'Ukuran berkas'], ['device', 'Perangkat'], ['status', 'Status'],
+];
+
+function shareToast(o: { result: string; error?: string }, okMsg?: string) {
+  if (o.result === 'shared') { toast(okMsg || 'Dibagikan', 'ok'); return; }
+  if (o.result === 'cancelled') { toast('Berbagi dibatalkan', 'info'); return; }
+  if (o.result === 'unsupported') { toast('Perangkat ini tidak mendukung berbagi berkas', 'info', 4000); return; }
+  if (o.error === 'no-blob') { toast('Berkas belum tersedia — periksa koneksi lalu coba lagi', 'err', 4500); return; }
+  if (o.error === 'NotAllowedError' || o.error === 'InvalidStateError' || o.error === 'SecurityError') {
+    toast('Berkas sudah disiapkan — tekan Bagikan sekali lagi', 'info', 4500); return;
+  }
+  toast(`Gagal berbagi (${o.error ?? 'tanpa keterangan'}) — coba lagi`, 'err', 4500);
+}
+
+async function copyText(s: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(s); return true; } catch { /* coba cara lama */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = s;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch { return false; }
+}
+
+function Cell({ p, onOpen, syncTick, selMode, selected, onToggle, onCtx, ocr }: {
+  p: PhotoRec; onOpen: () => void; syncTick: number | null;
+  selMode: boolean; selected: boolean; onToggle: () => void; onCtx: (p: PhotoRec, x: number, y: number) => void; ocr?: boolean;
+}) {
+  const [t, setT] = useState<Blob | null>(null);
+  useEffect(() => {
+    if (t) return;
+    let ok = true;
+    ensureThumb(p.id, false).then((b) => ok && setT(b));
+    return () => { ok = false; };
+  }, [p.id, p.loc, syncTick, t]);
+  const url = useObjectUrl(t);
+  const aud = isAudio(p);
+  return (
+    <button className={`cell${aud ? ' audcell' : ''}`} style={url ? { width: '100%', height: '100%', backgroundImage: `url(${url})` } : { width: '100%', height: '100%' }}
+      onClick={selMode ? onToggle : onOpen}
+      onContextMenu={(e) => { e.preventDefault(); onCtx(p, e.clientX, e.clientY); }}
+      aria-label={p.childName || 'Media'} aria-pressed={selMode ? selected : undefined}>
+      {selMode && <span className={`selcheck ${selected ? 'on' : ''}`}>{selected ? '✓' : ''}</span>}
+      {p.kind === 'video' && <span className="vidmark">▶</span>}
+      {aud && <span className="audmark" aria-hidden="true">♪</span>}
+      {ocr && <span className="ocrmark" aria-hidden="true">Aa</span>}
+      <span className={`st ${cls(p.state)}`}>{label(p)}</span>
+    </button>
+  );
+}
+
+function Row({ p, onOpen, syncTick, selMode, selected, onToggle, onCtx, ocr }: {
+  p: PhotoRec; onOpen: () => void; syncTick: number | null;
+  selMode: boolean; selected: boolean; onToggle: () => void; onCtx: (p: PhotoRec, x: number, y: number) => void; ocr?: boolean;
+}) {
+  const [t, setT] = useState<Blob | null>(null);
+  useEffect(() => {
+    if (t) return;
+    let ok = true;
+    ensureThumb(p.id, false).then((b) => ok && setT(b));
+    return () => { ok = false; };
+  }, [p.id, p.loc, syncTick, t]);
+  const url = useObjectUrl(t);
+  return (
+    <tr className={selected ? 'trsel' : ''} onClick={selMode ? onToggle : onOpen}
+      onContextMenu={(e) => { e.preventDefault(); onCtx(p, e.clientX, e.clientY); }}>
+      {selMode && <td className="tchk"><input type="checkbox" checked={selected} readOnly aria-label={`Pilih ${p.childName || 'media'}`} /></td>}
+      <td className="tthumb">{url ? <img src={url} alt="" /> : <span className="tthumb-ph" />}</td>
+      <td className="tfile">{ocr && <span className="ocr-ic" title="Punya teks OCR tersimpan (R30)"><FileText size={11} aria-hidden="true" /></span>}{p.kind === 'video' && <span className="tvid">▶ </span>}{isAudio(p) && <span className="tvid">♪ </span>}{p.filename || '—'}</td>
+      <td>{p.childName || '—'}</td>
+      <td>{p.className || '—'}</td>
+      <td className="tfile">{p.activityName || '—'}</td>
+      <td className="tnote">{p.note || ''}</td>
+      <td>{p.deviceLabel || p.deviceId.slice(0, 8)}</td>
+      <td className="twhen">{new Date(p.capturedAt).toLocaleDateString('id-ID')}</td>
+      <td><span className={`tchip ${cls(p.state)}`}>{label(p)}</span></td>
+    </tr>
+  );
+}
+
+/** R29: baris Rincian — thumbnail besar + info lengkap (mode tampilan Rincian). */
+function DetailRow({ p, onOpen, syncTick, selMode, selected, onToggle, onCtx, ocrWords }: {
+  p: PhotoRec; onOpen: () => void; syncTick: number | null;
+  selMode: boolean; selected: boolean; onToggle: () => void; onCtx: (p: PhotoRec, x: number, y: number) => void; ocrWords?: number | null;
+}) {
+  const [t, setT] = useState<Blob | null>(null);
+  useEffect(() => {
+    if (t) return;
+    let ok = true;
+    ensureThumb(p.id, false).then((b) => ok && setT(b));
+    return () => { ok = false; };
+  }, [p.id, p.loc, syncTick, t]);
+  const url = useObjectUrl(t);
+  const aud = isAudio(p);
+  return (
+    <button className={'drow' + (selected ? ' drow-sel' : '')} onClick={selMode ? onToggle : onOpen}
+      onContextMenu={(e) => { e.preventDefault(); onCtx(p, e.clientX, e.clientY); }}>
+      {selMode && <span className={`selcheck ${selected ? 'on' : ''}`}>{selected ? '✓' : ''}</span>}
+      {url
+        ? <img src={url} alt="" className="drow-thumb" />
+        : <span className="drow-thumb drow-ph" aria-hidden="true">{aud ? '♪' : p.kind === 'video' ? '▶' : '·'}</span>}
+      <span className="drow-body">
+        <b className="drow-name">{p.childName || p.filename || 'Draft belum diberi nama'}</b>
+        <span className="drow-sub">{[p.className, p.activityName].filter(Boolean).join(' · ') || '—'}</span>
+        <span className="drow-sub dim">{new Date(p.capturedAt).toLocaleString('id-ID')} · {formatBytes(p.size)}{p.deviceLabel ? ` · ${p.deviceLabel}` : ''}</span>
+        {ocrWords != null && ocrWords > 0 && <span className="ocr-chip" title="Teks OCR tersimpan di perangkat ini — bisa dicari"><FileText size={11} aria-hidden="true" />{ocrWords} kata</span>}
+      </span>
+      <span className={`tchip ${cls(p.state)}`}>{label(p)}</span>
+    </button>
+  );
+}
+
+function Detail({ p, onClose, onEdit, folderName, ocrEntry, onSaveOcr, onDeleteOcr }: { p: PhotoRec; onClose: () => void; onEdit: () => void; folderName?: string; ocrEntry?: OcrEntry; onSaveOcr: (text: string) => Promise<void>; onDeleteOcr: () => Promise<void> }) {
+  const [blob, setBlob] = useState<Blob | null>(null);
+  const [thumb, setThumb] = useState<Blob | null>(null);
+  const [dl, setDl] = useState(false);
+  const [sh, setSh] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const vidRef = useRef<HTMLVideoElement>(null);
+  const [frameBusy, setFrameBusy] = useState(false);
+  // R18b: tag momen video (lokal per perangkat)
+  const [moments, setMoments] = useState<MomentTag[]>([]);
+  const [momLabel, setMomLabel] = useState('');
+  // R19: studio video — durasi dari FrameStrip + potong salinan
+  const [vdur, setVdur] = useState<number | null>(null);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [tFrom, setTFrom] = useState(0);
+  const [tTo, setTTo] = useState(0);
+  const [trimPct, setTrimPct] = useState<number | null>(null);
+  const [trimErr, setTrimErr] = useState('');
+  const [trimBusy, setTrimBusy] = useState(false);
+  // Rilis 20: ekstrak suara video → WAV
+  const [extOpen, setExtOpen] = useState(false);
+  const [extBusy, setExtBusy] = useState(false);
+  const [extPct, setExtPct] = useState<number | null>(null);
+  const [extLabel, setExtLabel] = useState('');
+  const [extErr, setExtErr] = useState('');
+  // R25: bersihkan suara (peredam derau) untuk audio & video
+  const [dnOpen, setDnOpen] = useState(false);
+  const [dnBusy, setDnBusy] = useState(false);
+  const [dnPct, setDnPct] = useState<number | null>(null);
+  const [dnLabel, setDnLabel] = useState('');
+  const [dnErr, setDnErr] = useState('');
+  const [dnLevel, setDnLevel] = useState<DenoiseLevel>(DEFAULT_DENOISE_LEVEL);
+  const [adur, setAdur] = useState<number | null>(null);
+  // R26: baca teks di foto (OCR) untuk foto
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrPct, setOcrPct] = useState<number | null>(null);
+  const [ocrLabel, setOcrLabel] = useState('');
+  const [ocrErr, setOcrErr] = useState('');
+  const [ocrText, setOcrText] = useState('');
+  // R30: simpan teks OCR ke korpus pencarian (lokal per perangkat)
+  const [ocrSaveBusy, setOcrSaveBusy] = useState(false);
+  const [ocrSaveErr, setOcrSaveErr] = useState('');
+  const isVideo = p.kind === 'video';
+  const audio = isAudio(p);
+  useEffect(() => { setLoaded(false); setBlob(null); getBlob(p.id, p.loc).then((b) => { setBlob(b); setLoaded(true); }); }, [p.id, p.loc]);
+  useEffect(() => { if (!blob && !isVideo && !audio) ensureThumb(p.id, true).then(setThumb); }, [p.id, blob, isVideo, audio]);
+  useEffect(() => { prefetchExportBlob(p); }, [p.id, p.loc, p.size]);
+  useEffect(() => { setMoments(getMoments(p.id)); setMomLabel(''); }, [p.id]);
+  useEffect(() => { setVdur(null); setTrimOpen(false); setTrimPct(null); setTrimErr(''); setTFrom(0); setTTo(0); setExtOpen(false); setExtErr(''); setExtBusy(false); setExtPct(null); setAdur(null); setDnOpen(false); setDnBusy(false); setDnPct(null); setDnErr(''); setDnLevel(DEFAULT_DENOISE_LEVEL); setOcrBusy(false); setOcrPct(null); setOcrErr(''); setOcrText(ocrEntry?.text ?? ''); }, [p.id]);
+  useEffect(() => { if (vdur != null && tTo === 0 && tFrom === 0) setTTo(vdur); }, [vdur, tFrom, tTo]);
+  const url = useObjectUrl(isVideo ? blob : blob ?? thumb);
+  const missingLocal = loaded && !blob && p.loc !== 'none';
+  const remoteOnly = p.loc === 'none' || missingLocal;
+  const when = new Date(p.capturedAt).toLocaleString('id-ID');
+
+  async function grabFrame() {
+    setFrameBusy(true);
+    try {
+      const r = await exportVideoFrame(p, vidRef.current?.currentTime ?? 0, vidRef.current);
+      toast(`Frame tersimpan sebagai foto: ${r.filename}`, 'ok', 4500);
+    } catch (e: any) { toast(e?.message ?? 'Gagal mengambil frame.', 'err', 4500); }
+    finally { setFrameBusy(false); }
+  }
+
+  async function runTrim() {
+    setTrimErr('');
+    setTrimPct(0);
+    setTrimBusy(true);
+    try { vidRef.current?.pause(); } catch { /* */ }
+    try {
+      const plan = planTrim(vdur ?? 0, tFrom, tTo);
+      if (!plan.ok) throw new Error(plan.error);
+      const out = await trimVideo(blob!, plan.from, plan.to, (pct) => setTrimPct(pct));
+      const saved = await saveTrimmedVideo(p, out.blob);
+      toast(`Potongan tersimpan: ${saved.filename}${out.audioKept ? '' : ' (tanpa suara — kebijakan browser)'}`, 'ok', 5000);
+      setTrimOpen(false);
+    } catch (e: any) {
+      setTrimErr(e?.message ?? 'Gagal memotong video.');
+    } finally {
+      setTrimPct(null);
+      setTrimBusy(false);
+    }
+  }
+
+  // Rilis 20: ambil suara video → rekaman audio WAV baru (video asli utuh).
+  async function runExtract() {
+    setExtErr('');
+    setExtBusy(true);
+    setExtPct(null);
+    setExtLabel('Menyiapkan…');
+    try {
+      vidRef.current?.pause();
+    } catch { /* */ }
+    try {
+      let src = blob;
+      if (!src) {
+        setExtLabel('Mengunduh video dari cloud…');
+        src = await downloadFull(p);
+      }
+      if (!src) throw new Error('Video tidak tersedia. Periksa koneksi lalu coba lagi.');
+      const r = await extractAudioWav(src, (label, pct) => { setExtLabel(label); setExtPct(pct); });
+      const saved = await saveAudioCopy(p, r.blob);
+      toast(`Rekaman audio tersimpan: ${saved.filename}`, 'ok', 5000);
+      setExtOpen(false);
+    } catch (e: any) {
+      setExtErr(e?.message ?? 'Gagal mengambil suara video.');
+    } finally {
+      setExtBusy(false);
+      setExtPct(null);
+    }
+  }
+  // R25: bersihkan suara (audio/video) → salinan WAV mono 32 kHz, derau diredam AI.
+  async function runDenoise() {
+    setDnErr('');
+    setDnBusy(true);
+    setDnPct(null);
+    setDnLabel('Menyiapkan…');
+    try {
+      vidRef.current?.pause();
+    } catch { /* */ }
+    try {
+      let src = blob;
+      if (!src) {
+        setDnLabel('Mengunduh media dari cloud…');
+        src = await downloadFull(p);
+      }
+      if (!src) throw new Error('Media tidak tersedia. Periksa koneksi lalu coba lagi.');
+      const r = await denoiseToWav(src, dnLevel, (label, pct) => { setDnLabel(label); setDnPct(typeof pct === 'number' ? pct : null); });
+      setDnLabel('Menyimpan…');
+      const saved = await saveDenoisedAudio(p, r.blob);
+      toast(`Suara bersih tersimpan: ${saved.filename}`, 'ok', 5000);
+      setDnOpen(false);
+    } catch (e: any) {
+      setDnErr(e?.message ?? 'Gagal membersihkan suara.');
+    } finally {
+      setDnBusy(false);
+      setDnPct(null);
+    }
+  }
+  // R26: baca teks di foto -> tampil + salin (foto asli tidak berubah).
+  async function runOcr() {
+    setOcrErr('');
+    setOcrBusy(true);
+    setOcrPct(null);
+    setOcrText('');
+    setOcrLabel('Menyiapkan…');
+    try {
+      let src = blob;
+      if (!src) {
+        setOcrLabel('Mengunduh foto dari cloud…');
+        src = await downloadFull(p);
+      }
+      if (!src) throw new Error('Foto tidak tersedia. Periksa koneksi lalu coba lagi.');
+      const text = await ocrPhoto(src, (label, pct) => { setOcrLabel(label); setOcrPct(typeof pct === 'number' ? pct : null); });
+      setOcrText(text);
+    } catch (e: any) {
+      setOcrErr(e?.message ?? 'Gagal membaca teks.');
+    } finally {
+      setOcrBusy(false);
+      setOcrPct(null);
+    }
+  }
+  /** R30: simpan/perbarui teks foto ini ke korpus pencarian (lokal). */
+  async function doSaveOcr() {
+    setOcrSaveErr('');
+    setOcrSaveBusy(true);
+    try { await onSaveOcr(ocrText); }
+    catch (e: any) { setOcrSaveErr(e?.message ?? 'Gagal menyimpan teks.'); }
+    finally { setOcrSaveBusy(false); }
+  }
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        {audio ? (
+          <audio className="daud" controls preload="metadata" src={blob ? (url ?? undefined) : `/api/photos/${p.id}/content`} onLoadedMetadata={(e) => setAdur(e.currentTarget.duration)} />
+        ) : isVideo ? (
+          <video ref={vidRef} src={blob ? (url ?? undefined) : `/api/photos/${p.id}/content`} controls playsInline preload="metadata" />
+        ) : url ? <img src={url} alt={p.childName} /> : <p className="empty">{remoteOnly ? 'Foto ada di cloud. Unduh untuk melihatnya.' : 'Berkas lokal tidak ditemukan.'}</p>}
+        {isVideo && (blob
+          ? <FrameStrip blob={blob} playerRef={vidRef} onGrab={grabFrame} grabBusy={frameBusy}
+              grabLabel="Jadikan foto di posisi ini (strip film)" onReady={setVdur} />
+          : <button className="btn block" style={{ marginTop: 8 }} disabled={frameBusy} onClick={grabFrame}>
+              <Camera size={16} />{frameBusy ? 'Mengambil frame… (video besar bisa lama)' : 'Jadikan foto frame saat ini (posisi pemutar)'}
+            </button>
+        )}
+        {isVideo && (
+          <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
+            <b><Tag size={15} /> Tag momen video</b>
+            <p className="hint">Tandai detik penting (cth: sambutan, penampilan) — ketuk chip untuk melompat ke posisi itu. Tersimpan di perangkat ini, tidak diunggah.</p>
+            <div className="row" style={{ marginTop: 8 }}>
+              <input className="input" style={{ flex: 1, minWidth: 0 }} maxLength={24} value={momLabel}
+                onChange={(e) => setMomLabel(e.target.value)} placeholder="nama momen (opsional)" aria-label="Nama momen" />
+              <button className="btn" onClick={() => {
+                const t = vidRef.current?.currentTime ?? 0;
+                const r = addMoment(p.id, t, momLabel);
+                if (!r.ok) { toast(r.error, 'err'); return; }
+                setMoments(r.tags); setMomLabel('');
+                toast(`Tag ${fmtTs(t)} ditambahkan`, 'ok', 1600);
+              }}><Tag size={16} />Tandai posisi pemutar</button>
+            </div>
+            {moments.length > 0 && (
+              <div className="momchips" style={{ marginTop: 8 }}>
+                {moments.map((m) => (
+                  <span key={m.t} className="momchip">
+                    <button className="momjump" title="Lompat ke posisi ini"
+                      onClick={() => { const v = vidRef.current; if (v) { v.currentTime = m.t; v.play().catch(() => { }); } }}>
+                      [{fmtTs(m.t)}]{m.label ? ` ${m.label}` : ''}
+                    </button>
+                    <button className="momdel" aria-label={`Hapus tag ${fmtTs(m.t)}`}
+                      onClick={() => setMoments(removeMoment(p.id, m.t))}>×</button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {isVideo && blob && (
+          <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
+            <b><Scissors size={15} /> Potong video (salinan baru)</b>
+            <p className="hint">Membuat SALINAN baru dari potongan yang dipilih — video asli tidak berubah dan tetap tersimpan.</p>
+            {!trimOpen ? (
+              <button className="btn" style={{ marginTop: 8 }} disabled={vdur == null} onClick={() => { setTFrom(0); setTTo(vdur ?? 0); setTrimErr(''); setTrimOpen(true); }}>
+                {vdur == null ? 'Durasi belum terbaca…' : 'Pilih potongan…'}
+              </button>
+            ) : (
+              <>
+                <div className="trimrow">
+                  <span className="trimlab">Mulai</span>
+                  <button onClick={() => setTFrom((t) => Math.max(0, +(t - 0.1).toFixed(2)))} aria-label="Mulai mundur 0,1 detik">−0.1</button>
+                  <span className="fscur2">{fmtDur(tFrom)}</span>
+                  <button onClick={() => setTFrom((t) => Math.min(tTo - MIN_TRIM_SEC, +(t + 0.1).toFixed(2)))} aria-label="Mulai maju 0,1 detik">+0.1</button>
+                  <button className="btn sm" onClick={() => setTFrom(Math.min(vidRef.current?.currentTime ?? 0, Math.max(0, (vdur ?? 0) - MIN_TRIM_SEC)))} title="Pakai posisi pemutar sekarang">Dari pemutar</button>
+                </div>
+                <div className="trimrow">
+                  <span className="trimlab">Selesai</span>
+                  <button onClick={() => setTTo((t) => Math.max(tFrom + MIN_TRIM_SEC, +(t - 0.1).toFixed(2)))} aria-label="Selesai mundur 0,1 detik">−0.1</button>
+                  <span className="fscur2">{fmtDur(tTo)}</span>
+                  <button onClick={() => setTTo((t) => Math.min(vdur ?? t, +(t + 0.1).toFixed(2)))} aria-label="Selesai maju 0,1 detik">+0.1</button>
+                  <button className="btn sm" onClick={() => setTTo(Math.min(vidRef.current?.currentTime ?? tTo, (vdur ?? 0)))} title="Pakai posisi pemutar sekarang">Dari pemutar</button>
+                </div>
+                <p className="hint">Terpilih: <b>{fmtDur(Math.max(0, tTo - tFrom))}</b> dari total {vdur != null ? fmtDur(vdur) : '?'} — geser pemutar ke atas, lalu ketuk "Dari pemutar", atau atur dengan tombol 0,1 detik.</p>
+                <p className="trimwarn">Jujur soal proses: video digambar ulang (re-encode) di perangkat — prosesnya ± selama potongan (biarkan layar menyala), kualitas mengikuti tingkat kompresi workspace, dan suara ikut bila browser mengizinkan.</p>
+                {trimErr && <p className="err-text" role="alert">{trimErr}</p>}
+                {trimPct != null ? (
+                  <div style={{ marginTop: 10 }}>
+                    <div className="meter" role="progressbar" aria-valuenow={trimPct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres pemotongan"><div style={{ width: `${trimPct}%` }} /></div>
+                    <p className="hint">Memproses {trimPct}% — jangan tutup layar ini.</p>
+                  </div>
+                ) : (
+                  <div className="row" style={{ marginTop: 10 }}>
+                    <button className="btn primary" disabled={trimBusy} onClick={runTrim}><Scissors size={16} />Potong &amp; simpan salinan</button>
+                    <button className="btn" disabled={trimBusy} onClick={() => setTrimOpen(false)}>Batal</button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+        {isVideo && (blob || p.state === 'synced') && (
+          <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
+            <b><Music size={15} /> Ambil suaranya (WAV)</b>
+            <p className="hint">Membuat REKAMAN AUDIO BARU dari suara video — video asli tidak berubah. Hasil: WAV mono 32 kHz (±2 MB/menit), langsung ikut antre unggah seperti media lain.</p>
+            {!extOpen ? (
+              <button className="btn" style={{ marginTop: 8 }} disabled={vdur == null || extBusy} onClick={() => { setExtErr(''); setExtOpen(true); }}>
+                {vdur == null ? 'Durasi belum terbaca…' : `Ambil suara ${fmtDur(vdur)} → ±${(wavBytesFor(vdur) / 1e6).toFixed(1)} MB`}
+              </button>
+            ) : extBusy ? (
+              <div style={{ marginTop: 10 }}>
+                {extPct != null ? (
+                  <>
+                    <div className="meter" role="progressbar" aria-valuenow={extPct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres ekstrak audio"><div style={{ width: `${extPct}%` }} /></div>
+                    <p className="hint">{extLabel} {extPct}% — jangan tutup layar ini.</p>
+                  </>
+                ) : <p className="hint">{extLabel}</p>}
+              </div>
+            ) : (
+              <>
+                {(() => { const pl = planExtract(vdur ?? 0); return pl.ok
+                  ? <p className="hint">Video ini {fmtDur(vdur ?? 0)} — perkiraan hasil ±{(pl.bytes / 1e6).toFixed(1)} MB (mono 32 kHz).</p>
+                  : <p className="err-text" role="alert">{pl.error}</p>; })()}
+                {extErr && <p className="err-text" role="alert">{extErr}</p>}
+                <div className="row" style={{ marginTop: 10 }}>
+                  <button className="btn primary" disabled={vdur == null || !planExtract(vdur ?? 0).ok} onClick={runExtract}><Music size={16} />Ekstrak &amp; simpan</button>
+                  <button className="btn" onClick={() => setExtOpen(false)}>Batal</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {(audio || isVideo) && denoiseSupported() && (blob || p.state === 'synced') && (
+          <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
+            <b><Sparkles size={15} /> Bersihkan suaranya (peredam derau)</b>
+            <p className="hint">Membuat SALINAN AUDIO BARU dengan derau latar diredam AI di perangkat ini — media asli tidak berubah. Dirancang untuk SUARA BICARA (pidato, sambutan, wawancara); musik atau bunyi non-bicara bisa ikut teredam. Hasil: WAV mono 32 kHz (±2 MB/menit), langsung ikut antre unggah. Pemakai pertama mengunduh ±24 MB (mesin + model) — selanjutnya tersimpan di perangkat.</p>
+            {!dnOpen ? (
+              <button className="btn" style={{ marginTop: 8 }} disabled={dnBusy || (isVideo ? vdur : adur) == null} onClick={() => { setDnErr(''); setDnOpen(true); }}>
+                {(isVideo ? vdur : adur) == null ? 'Durasi belum terbaca…' : `Bersihkan suara ${fmtDur((isVideo ? vdur : adur) ?? 0)}…`}
+              </button>
+            ) : dnBusy ? (
+              <div style={{ marginTop: 10 }}>
+                {dnPct != null ? (
+                  <>
+                    <div className="meter" role="progressbar" aria-valuenow={dnPct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres bersihkan suara"><div style={{ width: `${dnPct}%` }} /></div>
+                    <p className="hint">{dnLabel} {dnPct}% — jangan tutup layar ini.</p>
+                  </>
+                ) : <p className="hint">{dnLabel} — jangan tutup layar ini.</p>}
+              </div>
+            ) : (
+              <>
+                <p className="fs-section">Tingkat peredaman</p>
+                <div className="row wrap">
+                  {DENOISE_LEVELS.map((lv) => (
+                    <button key={lv.id} className={`chip ${dnLevel === lv.id ? 'sel' : ''}`} disabled={dnBusy} onClick={() => setDnLevel(lv.id)}>{lv.label}</button>
+                  ))}
+                </div>
+                <p className="hint">{DENOISE_LEVELS.find((x) => x.id === dnLevel)?.note}</p>
+                {(() => { const pl = planDenoise((isVideo ? vdur : adur) ?? 0); return pl.ok
+                  ? <p className="hint">Media ini {fmtDur((isVideo ? vdur : adur) ?? 0)} — perkiraan hasil ±{(pl.bytes / 1e6).toFixed(1)} MB (mono 32 kHz). Layar harus tetap menyala selama proses.</p>
+                  : <p className="err-text" role="alert">{pl.error}</p>; })()}
+                {dnErr && <p className="err-text" role="alert">{dnErr}</p>}
+                <div className="row" style={{ marginTop: 10 }}>
+                  <button className="btn primary" disabled={!planDenoise((isVideo ? vdur : adur) ?? 0).ok} onClick={runDenoise}><Sparkles size={16} />Bersihkan &amp; simpan</button>
+                  <button className="btn" onClick={() => setDnOpen(false)}>Batal</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+        {!isVideo && !audio && ocrSupported() && (blob || p.state === 'synced') && (
+          <div className="panel" style={{ marginTop: 10, marginBottom: 0 }}>
+            <b><FileText size={15} /> Baca teks di foto (OCR)</b>
+            <p className="hint">Mengubah tulisan di foto (pengumuman, spanduk, dokumen, papan tulis) menjadi teks yang bisa disalin — foto asli tidak berubah dan hasilnya TIDAK diunggah: tersimpan hanya di perangkat ini supaya bisa dicari lewat kotak pencarian galeri. Pemakai pertama mengunduh ±5 MB (mesin + data bahasa Indonesia), selanjutnya tersimpan di perangkat. Paling akurat untuk teks cetak yang jelas dan terang; tulisan tangan hasilnya sering berantakan — sunting hasilnya sebelum disimpan bila perlu.</p>
+            {ocrEntry && (
+              <p className="ocr-saved"><FileText size={13} /> Terindeks pencarian — {ocrEntry.words} kata · {new Date(ocrEntry.at).toLocaleDateString('id-ID')}</p>
+            )}
+            {ocrBusy ? (
+              <div style={{ marginTop: 10 }}>
+                {ocrPct != null ? (
+                  <>
+                    <div className="meter" role="progressbar" aria-valuenow={ocrPct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres baca teks"><div style={{ width: `${ocrPct}%` }} /></div>
+                    <p className="hint">{ocrLabel} {ocrPct}% — jangan tutup layar ini.</p>
+                  </>
+                ) : <p className="hint">{ocrLabel} — jangan tutup layar ini.</p>}
+              </div>
+            ) : ocrText ? (
+              <>
+                <p className="fs-section">{ocrEntry ? 'Teks tersimpan — sunting bila perlu lalu perbarui' : 'Hasil'} ({countWords(ocrText)} kata) — periksa dulu sebelum dipakai</p>
+                <textarea className="input" value={ocrText} spellCheck={false} onChange={(e) => setOcrText(e.target.value)}
+                  style={{ height: 'auto', minHeight: 120, resize: 'vertical', fontSize: 13, lineHeight: 1.45 }}
+                  aria-label="Hasil baca teks — bisa disunting sebelum disimpan" />
+                <div className="row wrap" style={{ marginTop: 8 }}>
+                  <button className="btn primary" disabled={ocrSaveBusy || !ocrText.trim()} onClick={() => void doSaveOcr()}>
+                    {ocrSaveBusy ? 'Menyimpan…' : ocrEntry ? 'Perbarui teks tersimpan' : 'Simpan ke pencarian'}
+                  </button>
+                  <button className="btn" disabled={ocrSaveBusy} onClick={async () => { const ok = await copyText(ocrText); toast(ok ? 'Teks tersalin ke papan klip' : 'Gagal menyalin — salin manual dari kotak hasil', ok ? 'ok' : 'err'); }}><Copy size={16} />Salin teks</button>
+                  {ocrEntry ? (
+                    <button className="btn danger" disabled={ocrSaveBusy} onClick={async () => {
+                      if (await appConfirm(`Teks ${ocrEntry.words} kata pada foto ini akan dihapus dari perangkat ini. Foto aslinya tidak berubah.`, { title: 'Hapus teks dari pencarian?', okLabel: 'Hapus teks', danger: true })) {
+                        try { await onDeleteOcr(); } catch { toast('Gagal menghapus teks.', 'err'); }
+                      }
+                    }}><Trash2 size={16} />Hapus dari pencarian</button>
+                  ) : (
+                    <button className="btn" disabled={ocrSaveBusy} onClick={() => setOcrText('')}>Hapus hasil</button>
+                  )}
+                  <button className="btn" disabled={ocrSaveBusy} onClick={runOcr}><RefreshCw size={16} />Baca ulang</button>
+                </div>
+                {ocrSaveErr && <p className="err-text" role="alert">{ocrSaveErr}</p>}
+              </>
+            ) : (
+              <>
+                {ocrErr && <p className="err-text" role="alert">{ocrErr}</p>}
+                <div className="row wrap" style={{ marginTop: 10 }}>
+                  <button className="btn primary" onClick={runOcr}><FileText size={16} />Baca teks di foto ini</button>
+                </div>
+                {ocrEntry && <p className="hint">Sudah ada teks tersimpan — baca ulang hanya mengisi kotak hasil; teks tersimpan baru berubah setelah ditekan Perbarui.</p>}
+              </>
+            )}
+          </div>
+        )}
+        {!isVideo && !audio && remoteOnly && (
+          <button className="btn primary block" style={{ marginTop: 8 }} disabled={dl} onClick={async () => {
+            setDl(true);
+            try { setBlob(await downloadFull(p)); }
+            catch (e: any) { toast(e?.status === 0 ? 'Tidak ada koneksi.' : e?.message || 'Gagal mengunduh foto.', 'err'); }
+            finally { setDl(false); }
+          }}><Download size={18} />{dl ? 'Mengunduh…' : 'Unduh foto asli ke perangkat ini'}</button>
+        )}
+        {audio && remoteOnly && (
+          <button className="btn block" style={{ marginTop: 8 }} disabled={dl} onClick={async () => {
+            setDl(true);
+            try { setBlob(await downloadFull(p)); }
+            catch (e: any) { toast(e?.status === 0 ? 'Tidak ada koneksi.' : e?.message || 'Gagal mengunduh audio.', 'err'); }
+            finally { setDl(false); }
+          }}><Download size={18} />{dl ? 'Mengunduh…' : 'Simpan salinan audio di perangkat ini (untuk offline)'}</button>
+        )}
+        {isVideo && !blob && (
+          <button className="btn block" style={{ marginTop: 8 }} disabled={dl} onClick={async () => {
+            setDl(true);
+            try { setBlob(await downloadFull(p)); }
+            catch (e: any) { toast(e?.status === 0 ? 'Tidak ada koneksi.' : e?.message || 'Gagal mengunduh video.', 'err'); }
+            finally { setDl(false); }
+          }}><Download size={18} />{dl ? 'Menyimpan…' : 'Simpan salinan di perangkat ini (untuk offline)'}</button>
+        )}
+        <h2>{p.filename || 'Draft belum diberi nama'}</h2>
+        <div className="kv"><span>Jenis</span><b>{audio ? 'Audio' : isVideo ? 'Video' : 'Foto'}</b></div>
+        <div className="kv"><span>Nama</span><b>{p.childName || '—'}</b></div>
+        <div className="kv"><span>Kelas / Project</span><b>{[p.className, p.activityName].filter(Boolean).join(' · ') || '—'}</b></div>
+        {p.note && <div className="kv"><span>Catatan</span><b>{p.note}</b></div>}
+        {folderName && <div className="kv"><span>Folder</span><b>{folderName}</b></div>}
+        <div className="kv"><span>Diambil</span><b>{when}</b></div>
+        <div className="kv"><span>Ukuran</span><b>{formatBytes(p.size)}</b></div>
+        <div className="kv"><span>Perangkat</span><b>{p.deviceLabel || p.deviceId.slice(0, 8)}</b></div>
+        {p.gps && <div className="kv"><span>Tanda lokasi</span><b><MapPin size={13} style={{ verticalAlign: -2 }} /> ±{Math.round(p.gps.acc)} m — {new Date(p.gps.at).toLocaleDateString('id-ID')} (perangkat ini)</b></div>}
+        <div className="kv"><span>Status</span><b>{label(p)}</b></div>
+        {p.lastError && <p className="err-text">{p.lastError}</p>}
+        <div className="row wrap" style={{ marginTop: 12 }}>
+          <button className="btn" onClick={onEdit}><Pencil size={18} />{p.state === 'needs_review' ? 'Beri nama' : 'Ubah'}</button>
+          {(p.state === 'upload_failed' || p.state === 'quota_blocked') && <button className="btn" onClick={() => { retryAll(); onClose(); }}><RefreshCw size={18} />Coba lagi</button>}
+          <button className="btn" disabled={sh} onClick={async () => {
+            setSh(true);
+            try { shareToast(await sharePhoto(p)); }
+            finally { setSh(false); }
+          }}><Share2 size={18} />{sh ? 'Menyiapkan…' : 'Bagikan'}</button>
+          <button className="btn" onClick={async () => { const ok = await exportPhoto(p); toast(ok ? 'Diunduh' : 'Gagal mengekspor', ok ? 'ok' : 'err'); }}><Download size={18} />Ekspor</button>
+          <button className="btn danger" onClick={async () => {
+            const msg = p.state === 'synced' ? 'Hapus item ini dari perangkat DAN dari cloud? Tindakan ini tidak dapat dibatalkan.' : 'Hapus item ini dari perangkat? Tindakan ini tidak dapat dibatalkan.';
+            if (!(await appConfirm(msg, { title: 'Hapus item', danger: true, okLabel: 'Hapus' }))) return;
+            try { await removePhoto(p.id); onClose(); } catch (e: any) { toast(e.message, 'err'); }
+          }}><Trash2 size={18} />Hapus</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Kartu QR (kanvas putih berpad 4 modul sunyi) untuk sebuah teks/URL. */
+function QrCard({ text, size = 208 }: { text: string; size?: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    let m: boolean[][];
+    try { m = qrMatrix(text, { ec: 'M' }); }
+    catch (e: any) { setErr(e?.message ?? 'Gagal membuat QR'); return; }
+    setErr('');
+    const n = m.length;
+    const quiet = 4;
+    const dpr = window.devicePixelRatio || 1;
+    const scale = Math.max(2, Math.floor((size * dpr) / (n + quiet * 2)));
+    const px = (n + quiet * 2) * scale;
+    c.width = px;
+    c.height = px;
+    c.style.width = `${size}px`;
+    c.style.height = `${size}px`;
+    const ctx = c.getContext('2d');
+    if (!ctx) { setErr('Kanvas tidak tersedia'); return; }
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, px, px);
+    ctx.fillStyle = '#000';
+    for (let r = 0; r < n; r++) for (let col = 0; col < n; col++) if (m[r][col]) ctx.fillRect((col + quiet) * scale, (r + quiet) * scale, scale, scale);
+  }, [text, size]);
+  if (err) return <p className="err-text" style={{ textAlign: 'center' }}>{err}</p>;
+  return <div className="albqrwrap"><canvas ref={ref} className="albqr" aria-label="Kode QR tautan album" /></div>;
+}
+
+/** Modal kelola album: daftar, QR, salin, perpanjang, cabut, hapus. */
+function AlbumsModal({ onClose }: { onClose: () => void }) {
+  const [list, setList] = useState<ShareAlbum[] | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [qrFor, setQrFor] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    setList(null);
+    setErr('');
+    listAlbums().then((a) => { if (alive) setList(a); }).catch((e: any) => { if (alive) setErr(e?.message ?? 'Gagal memuat daftar album.'); });
+    const iv = setInterval(() => setTick((t) => t + 1), 30_000); // segarkan hitungan mundur
+    return () => { alive = false; clearInterval(iv); };
+  }, [reload]);
+  async function act(id: string, fn: () => Promise<unknown>, okMsg: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+      setList(await listAlbums());
+      toast(okMsg, 'ok');
+    } catch (e: any) { toast(e?.message ?? 'Gagal.', 'err'); }
+    finally { setBusy(false); }
+  }
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="sheet alb-sheet" onClick={(e) => e.stopPropagation()}>
+        <b><QrCode size={16} /> Album berbagi</b>
+        <p className="hint">Tautan view-only untuk wali murid / pihak luar — tanpa perlu login. Album hanya menautkan item: foto/video/audio asli tetap utuh di arsip, dan menghapus album tidak menghapus item. Audio tampil dengan pemutar langsung di halaman publik (Rilis 21).</p>
+        {err && (<>
+          <p className="err-text">{err}</p>
+          <button className="btn block" onClick={() => { resetShareBaseCache(); setReload((r) => r + 1); }}>Coba lagi</button>
+        </>)}
+        {!err && list === null && <p className="muted">Memuat…</p>}
+        {list !== null && list.length === 0 && (
+          <p className="empty">Belum ada album. Pilih item di galeri (mode Pilih → centang) — foto, video, atau audio berstatus Cloud ✓ — lalu tekan tombol <b>Album…</b></p>
+        )}
+        {list !== null && list.map((a) => (
+          <div key={a.id} className="albrow">
+            <div className="albhead">
+              <b>{a.title}</b>
+              <span className={`chip ${a.status === 'active' || a.status === 'pin' ? 'ok' : a.status === 'expired' ? 'warn' : ''}`}>{ALBUM_STATUS_TEXT[a.status]}</span>
+            </div>
+            <div className="albmeta">
+              {a.count} item · dibuat {new Date(a.created_at).toLocaleDateString('id-ID')}
+              {a.expires_at != null
+                ? (a.expires_at > Date.now() ? ` · berakhir ${fmtRemaining(a.expires_at - Date.now())} lagi` : ' · berakhir')
+                : ' · tanpa batas waktu (PIN)'}
+            </div>
+            <div className="row wrap albbtns">
+              <button className="btn" onClick={() => window.open(albumUrlAbsolute(a.url), '_blank', 'noopener')}><ExternalLink size={14} />Buka</button>
+              <button className="btn" onClick={async () => { toast(await copyText(albumUrlAbsolute(a.url)) ? 'Tautan disalin' : 'Gagal menyalin', 'ok'); }}><Copy size={14} />Salin</button>
+              <button className="btn" onClick={() => setQrFor(qrFor === a.id ? null : a.id)}><QrCode size={14} />{qrFor === a.id ? 'Tutup QR' : 'QR'}</button>
+            </div>
+            {isAlbumOpen(a) && a.expires_at != null && (
+              <div className="row wrap albbtns" style={{ marginTop: 6 }}>
+                {EXTENDS.map(([m, l]) => (
+                  <button key={m} className="btn sm" disabled={busy} onClick={() => act(a.id, () => extendAlbum(a.id, m), `Diperpanjang ${l}`)}>{l}</button>
+                ))}
+              </div>
+            )}
+            {isAlbumOpen(a) && (
+              <button className="btn block sm" style={{ marginTop: 6 }} disabled={busy}
+                onClick={() => { void (async () => { if (await appConfirm('Matikan tautan album ini? Penerima tidak bisa membukanya lagi — permanen, tidak bisa diaktifkan ulang.', { title: 'Matikan tautan', danger: true, okLabel: 'Matikan' })) await act(a.id, () => revokeAlbum(a.id), 'Tautan dimatikan'); })(); }}>
+                Matikan tautan
+              </button>
+            )}
+            <button className="btn danger block sm" style={{ marginTop: 6 }} disabled={busy}
+              onClick={() => { void (async () => { if (await appConfirm(`Hapus album "${a.title}" dari daftar? Item asli TIDAK ikut terhapus.`, { title: 'Hapus album', danger: true, okLabel: 'Hapus' })) await act(a.id, () => deleteAlbum(a.id), 'Album dihapus'); })(); }}>
+              Hapus album
+            </button>
+            {qrFor === a.id && <QrCard text={albumUrlAbsolute(a.url)} />}
+          </div>
+        ))}
+        <button className="btn primary block" style={{ marginTop: 10 }} onClick={onClose}>Tutup</button>
+      </div>
+    </div>
+  );
+}
+
+/** Modal pembuatan album dari pilihan item (foto/video/audio) yang sudah tersinkron. */
+function CreateAlbumModal({ ready, skipped, audio, onClose, onDone }: { ready: PhotoRec[]; skipped: number; audio: number; onClose: () => void; onDone: () => void }) {
+  const [title, setTitle] = useState('');
+  const [dur, setDur] = useState<number | 'none'>(1440);
+  const [custom, setCustom] = useState('');
+  const [pin, setPin] = useState('');
+  const [pin2, setPin2] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<{ url: string; pin: string | null; label: string } | null>(null);
+
+  const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
+  const customActive = custom.trim() !== '';
+  const customMin = parseInt(custom.trim(), 10);
+  const customValid = !customActive || (Number.isFinite(customMin) && customMin >= 1 && customMin <= 43200);
+  const durVal: number | null = customActive ? customMin : dur === 'none' ? null : dur;
+  const noExpiry = durVal === null;
+  const titleCheck = validateAlbumTitle(title);
+  const pinCheck = validateAlbumPin(pin);
+  const pinErr = noExpiry && !pin ? 'Album tanpa batas waktu wajib memakai PIN.' : pin && !pinCheck.ok ? pinCheck.error : pin !== pin2 ? 'Konfirmasi PIN tidak sama.' : '';
+  const canCreate = titleCheck.ok && customValid && !pinErr && !busy;
+  const durLabel = customActive ? `${customMin} menit` : dur === 'none' ? 'tanpa batas waktu' : (DURATIONS.find(([m]) => m === dur)?.[1] ?? '');
+
+  async function create() {
+    if (!canCreate) return;
+    setBusy(true);
+    try {
+      const r = await createAlbum({
+        title,
+        photoIds: ready.map((p) => p.id),
+        durationMinutes: durVal,
+        pin: pin || undefined,
+      });
+      setDone({ url: albumUrlAbsolute(r.url), pin: pin || null, label: durLabel });
+    } catch (e: any) { toast(e?.message ?? 'Gagal membuat album.', 'err', 5000); }
+    finally { setBusy(false); }
+  }
+
+  if (done) {
+    return (
+      <div className="modal" onClick={onDone}>
+        <div className="sheet alb-sheet" onClick={(e) => e.stopPropagation()}>
+          <b>Album siap dibagikan</b>
+          <p className="hint">{ready.length} item{audio > 0 ? ` (termasuk ${audio} audio)` : ''} · {done.label}</p>
+          <QrCard text={done.url} />
+          <div className="albcode">{done.url}</div>
+          <div className="row wrap" style={{ marginTop: 10 }}>
+            <button className="btn" onClick={async () => { toast(await copyText(done.url) ? 'Tautan disalin' : 'Gagal menyalin', 'ok'); }}><Copy size={16} />Salin tautan</button>
+            <button className="btn" onClick={async () => {
+              const text = albumShareText(titleCheck.ok ? titleCheck.v : 'Album', done.url, done.pin);
+              try {
+                if (navigator.share) { await navigator.share({ title: 'Album', text }); return; }
+              } catch { return; }
+              toast(await copyText(text) ? 'Teks disalin — tempel di WhatsApp' : 'Gagal menyalin', 'ok');
+            }}><Share2 size={16} />Bagikan</button>
+            <button className="btn" onClick={() => window.open(done.url, '_blank', 'noopener')}><ExternalLink size={16} />Buka</button>
+          </div>
+          {done.pin && <p className="hint" style={{ color: 'var(--warn)' }}>PIN album: <b>{done.pin}</b> — sampaikan PIN ini kepada penerima; tanpa PIN tautan tidak bisa dibuka.</p>}
+          <p className="hint">Album hanya menautkan item — foto/video/audio asli tetap utuh di arsip. Penerima hanya bisa melihat & mendengar (view-only), tidak bisa mengubah atau menghapus. Masa berlaku dihitung sejak album dibuat.</p>
+          <button className="btn primary block" style={{ marginTop: 10 }} onClick={onDone}>Selesai</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="modal dlg-modal" onClick={onClose}>
+      <div className="sheet alb-sheet dlg" onClick={(e) => e.stopPropagation()}>
+        <b>Buat album berbagi</b>
+        <p className="hint"><b>{ready.length} item siap</b> (sudah Cloud ✓){skipped > 0 ? ` · ${skipped} dilewati karena belum tersinkron ke cloud — tunggu unggahan selesai` : ''}{audio > 0 ? ` · termasuk ${audio} audio — diputar langsung di halaman publik` : ''}.</p>
+        <div className="field" style={{ marginTop: 10 }}>
+          <label htmlFor="albtitle">Judul album</label>
+          <input id="albtitle" className="input" value={title} maxLength={MAX_ALBUM_TITLE}
+            onChange={(e) => setTitle(e.target.value)} placeholder="cth: Dokumentasi Kelas 6A — Pramuka" />
+          {!titleCheck.ok && title !== '' && <p className="err-text">{titleCheck.ok ? '' : titleCheck.error}</p>}
+        </div>
+        <div className="field">
+          <label>Masa berlaku tautan</label>
+          <div className="row wrap">
+            {DURATIONS.map(([m, l]) => (
+              <button key={m} className={`chip ${!customActive && dur === m ? 'sel' : ''}`} onClick={() => { setDur(m); setCustom(''); }}>{l}</button>
+            ))}
+            <button className={`chip ${!customActive && dur === 'none' ? 'sel' : ''}`} onClick={() => { setDur('none'); setCustom(''); }}>Tanpa batas (PIN)</button>
+          </div>
+          <input className="input" style={{ marginTop: 8 }} inputMode="numeric" value={custom}
+            onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 5))} placeholder="atau durasi khusus dalam menit (1–43200)" aria-label="Durasi khusus dalam menit" />
+          {!customValid && <p className="err-text">Durasi harus 1 menit s.d. 30 hari (43200 menit).</p>}
+          {customActive && customValid && <p className="hint">Memakai durasi khusus: {customMin} menit.</p>}
+        </div>
+        <div className="field">
+          <label htmlFor="albpin">PIN 6 digit (opsional; wajib bila tanpa batas)</label>
+          <input id="albpin" className="input pin" type="password" inputMode="numeric" autoComplete="new-password"
+            value={pin} onChange={(e) => setPin(digits(e.target.value))} placeholder="——————" />
+          <input className="input pin" style={{ marginTop: 6 }} type="password" inputMode="numeric" autoComplete="new-password"
+            value={pin2} onChange={(e) => setPin2(digits(e.target.value))} placeholder="ulangi PIN" aria-label="Ulangi PIN" />
+          {pinErr && <p className="err-text">{pinErr}</p>}
+          {noExpiry && <p className="hint">Tanpa batas waktu hanya aman dengan PIN — siapa pun yang punya tautan akan bisa membukanya selamanya.</p>}
+        </div>
+        <p className="hint">Penerima tidak perlu login — cukup buka tautan (atau pindai QR). Item TIDAK disalin: album hanya menautkan foto/video/audio yang sudah ada di cloud; menghapus album tidak menghapus item asli.</p>
+        <div className="row">
+          <button className="btn primary" style={{ flex: 1 }} disabled={!canCreate} onClick={create}>{busy ? 'Membuat…' : 'Buat album'}</button>
+          <button className="btn" onClick={onClose}>Batal</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** R22: kartu folder di mode Folder. */
+function FolderCard({ f, nFoto, nSub, busy, dropHint, dropOver, onOpen, onRename, onDelete }: {
+  f: FolderRec; nFoto: number; nSub: number; busy: boolean;
+  dropHint?: boolean; dropOver?: boolean; // R23: sorot titik jatuh tarik-lepas
+  onOpen: () => void; onRename: () => void; onDelete: () => void;
+}) {
+  return (
+    <div className={'fcard' + (dropHint ? ' drop-hint' : '') + (dropOver ? ' drop-over' : '')} data-droptarget={f.id}>
+      <button className="fcard-main" onClick={onOpen} aria-label={`Buka folder ${f.name}`}>
+        <Folder size={26} aria-hidden="true" />
+        <span className="fname">{f.name}</span>
+        <span className="fmeta">{nFoto} foto{nSub ? ` · ${nSub} subfolder` : ''}</span>
+      </button>
+      <div className="fbtns">
+        <button className="icon-btn" onClick={onRename} disabled={busy} aria-label={`Ubah nama folder ${f.name}`} title="Ubah nama"><Pencil size={15} /></button>
+        <button className="icon-btn" onClick={onDelete} disabled={busy} aria-label={`Hapus folder ${f.name}`} title="Hapus folder — isi naik ke induk"><Trash2 size={15} /></button>
+      </div>
+    </div>
+  );
+}
+
+/** R23: posisi hantu seret — sedikit di atas kiri titik jari/kursor. */
+const ghostPos = (d: { x: number; y: number }) => `translate(${d.x}px, ${d.y}px) translate(-50%, -150%)`;
+
+/** R24: modal potong latar — salinan PNG latar transparan dibuat AI di perangkat. */
+function CutoutModal({ list, onClose, onFinished }: { list: PhotoRec[]; onClose: () => void; onFinished: () => void }) {
+  const [model, setModel] = useState<CutoutModel>(pickDefaultModel());
+  const [busy, setBusy] = useState(false);
+  const [stage, setStage] = useState<{ i: number; label: string } | null>(null);
+  const [done, setDone] = useState<{ ok: number; fail: number; skipped: number } | null>(null);
+  const gpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
+  const items = list.filter((p) => p.kind === 'photo' && p.state !== 'delete_pending');
+  const skipped = list.length - items.length;
+
+  async function run() {
+    if (busy || !items.length) return;
+    setBusy(true);
+    const st = { ok: 0, fail: 0, skipped };
+    let firstErr = '';
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const p = items[i];
+        const set = (label: string) => setStage({ i: i + 1, label });
+        try {
+          set('mengambil berkas');
+          let src = await getBlob(p.id, p.loc);
+          if (!src) src = await downloadFull(p);
+          if (!src) throw new Error('Berkas tidak tersedia — periksa koneksi lalu coba lagi.');
+          const png = await cutoutOne(src, model, set);
+          set('menyimpan hasil');
+          await saveCutoutPhoto(p, png);
+          st.ok++;
+        } catch (e: any) {
+          st.fail++;
+          if (!firstErr) firstErr = `${p.childName || p.filename || 'foto'}: ${e?.message ?? 'gagal'}`;
+        }
+      }
+    } finally {
+      setBusy(false);
+      setStage(null);
+      setDone(st);
+      if (firstErr) toast(firstErr, 'err', 6000);
+    }
+  }
+
+  if (done) {
+    return (
+      <div className="modal" onClick={onFinished}>
+        <div className="sheet" onClick={(e) => e.stopPropagation()}>
+          <b>Potong latar selesai</b>
+          <p className="hint">{done.ok} foto tersimpan sebagai salinan PNG latar transparan — muncul di galeri akar lalu ikut antre unggah.{done.fail ? ` ${done.fail} gagal (lihat pesan kesalahan).` : ''}{done.skipped ? ` ${done.skipped} dilewati (bukan foto).` : ''}</p>
+          <button className="btn primary block" style={{ marginTop: 10 }} onClick={onFinished}>Selesai</button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="modal" onClick={busy ? undefined : onClose}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <b><Scissors size={16} /> Potong latar {items.length} foto</b>
+        <p className="hint">AI bekerja DI PERANGKAT ini — foto asli tidak berubah; hasilnya SALINAN BARU PNG dengan latar transparan, siap untuk ijazah/sertifikat/banner. Layar harus tetap menyala selama proses.</p>
+        <p className="fs-section">Pilih model</p>
+        <div className="row wrap">
+          <button className={`chip ${model === 'modnet' ? 'sel' : ''}`} disabled={busy} onClick={() => setModel('modnet')}>MODNet — cepat (13 MB)</button>
+          <button className={`chip ${model === 'birefnet' ? 'sel' : ''}`} disabled={busy || !gpu}
+            title={gpu ? undefined : 'Butuh laptop dengan WebGPU (Chrome/Edge terbaru)'}
+            onClick={() => setModel('birefnet')}>BiRefNet — kualitas (115 MB){gpu ? '' : ' — butuh WebGPU'}</button>
+        </div>
+        <p className="hint">{CUTOUT_MODELS[model].note}</p>
+        {stage && (
+          <div style={{ marginTop: 10 }}>
+            <div className="meter" role="progressbar" aria-valuenow={stage.i} aria-valuemin={0} aria-valuemax={items.length} aria-label="Progres potong latar">
+              <div style={{ width: `${Math.round((stage.i / Math.max(1, items.length)) * 100)}%` }} />
+            </div>
+            <p className="hint">Foto {stage.i}/{items.length} — {stage.label}… jangan tutup layar ini.</p>
+          </div>
+        )}
+        <div className="row" style={{ marginTop: 10 }}>
+          <button className="btn primary" style={{ flex: 1 }} disabled={busy || !items.length} onClick={run}>{busy ? 'Memproses…' : `Mulai (${items.length})`}</button>
+          <button className="btn" disabled={busy} onClick={onClose}>Batal</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== GALERI UTAMA =====
+
+export function GalleryScreen({ account, settings, back, go }: { account: Account; settings: Settings; back: () => void; go: (s: any, id?: string) => void }) {
+  const [f, setF] = useState<F>('all');
+  const [q, setQ] = useState('');
+  const dq = useDeferredValue(q);
+  const [proj, setProj] = useState('');
+  const [clsF, setClsF] = useState('');
+  const [dev, setDev] = useState('');
+  const [gpsF, setGpsF] = useState<'' | 'with' | 'without'>(''); // R18b: filter tanda lokasi
+  const [preset, setPreset] = useState<Preset>('');
+  const [sortKey, setSortKey] = useState<SortKey>('captured');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
+  const [showFilters, setShowFilters] = useState(false);
+  const [showSort, setShowSort] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
+  const [exp, setExp] = useState<string | null>(null);
+
+  const [selMode, setSelMode] = useState(false);
+  const [selIds, setSelIds] = useState<Set<string>>(new Set());
+  const [bulkProject, setBulkProject] = useState(false);
+  const [bulkClass, setBulkClass] = useState(false);
+  const [bulkClassName, setBulkClassName] = useState('');
+  const [bulkBusy, setBulkBusy] = useState(false);
+
+  // R29: mode tampilan kisi / tabel / rincian — tersimpan di perangkat ini.
+  const [view, setView] = useState<'grid' | 'tabel' | 'detail'>(() => {
+    try { const v = localStorage.getItem('r29.view'); return v === 'tabel' || v === 'detail' ? v : 'grid'; } catch { return 'grid'; }
+  });
+  useEffect(() => { try { localStorage.setItem('r29.view', view); } catch { /* */ } }, [view]);
+  const [rows, setRows] = useState(200);
+
+  // impor manual (keluhan lapangan: foto dari guru/staf lain)
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [upl, setUpl] = useState<string | null>(null);
+
+  // klik kanan (PC) & modal informasi sistem
+  const [ctx, setCtx] = useState<{ p: PhotoRec; x: number; y: number } | null>(null);
+  const [showSys, setShowSys] = useState(false);
+
+  // R18b: album berbagi (R17) — kelola & buat dari pilihan
+  const [showAlbums, setShowAlbums] = useState(false);
+  const [albumSel, setAlbumSel] = useState<{ ready: PhotoRec[]; skipped: number; audio: number } | null>(null);
+
+  // Rilis 20: modal rekam audio
+  const [showRec, setShowRec] = useState(false);
+  // R22: folder galeri — mode Folder, breadcrumb, kepadatan kisi, CRUD folder
+  const [gmode, setGmode] = useState<'galeri' | 'folder'>(() => { try { return localStorage.getItem('r22.gmode') === 'folder' ? 'folder' : 'galeri'; } catch { return 'galeri'; } });
+  const [curFolder, setCurFolder] = useState('');
+  const [folders, setFolders] = useState<FolderRec[] | null>(null);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [newFolderOpen, setNewFolderOpen] = useState(false);
+  const [newFolderName, setNewFolderName] = useState('');
+  const [renFolder, setRenFolder] = useState<FolderRec | null>(null);
+  const [renName, setRenName] = useState('');
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveBusy, setMoveBusy] = useState(false);
+  const [showDensity, setShowDensity] = useState(false);
+  // R29: folder tampil sebagai baris ringkas ala Explorer/Finder (HP) atau kartu (PC).
+  const [folderView, setFolderView] = useState<'kartu' | 'baris'>(() => {
+    try {
+      const v = localStorage.getItem('r29.folderview');
+      if (v === 'kartu' || v === 'baris') return v;
+    } catch { /* */ }
+    return typeof matchMedia !== 'undefined' && matchMedia('(min-width: 960px)').matches ? 'kartu' : 'baris';
+  });
+  useEffect(() => { try { localStorage.setItem('r29.folderview', folderView); } catch { /* */ } }, [folderView]);
+  const [colsSetting, setColsSetting] = useState<number>(() => { try { const v = parseInt(localStorage.getItem('r22.cols') ?? '0', 10); return v >= 3 && v <= 16 ? v : 0; } catch { return 0; } });
+  // R23: salin/tempel fisik (papan salin) + tarik-lepas antar folder
+  const [clip, setClip] = useState<string[] | null>(null);
+  const [pasteBusy, setPasteBusy] = useState(false);
+  const [drag, setDrag] = useState<{ count: number; over: string | null } | null>(null);
+  const dragOn = gmode === 'folder' && view === 'grid';
+  // R24: potong latar — modal cutout
+  const [cutSel, setCutSel] = useState<PhotoRec[] | null>(null);
+
+  // R27: pencarian pintar (semantik) — status, hasil, dan konfirmasi pertama
+  const [smartOn, setSmartOn] = useState(() => { try { return localStorage.getItem('r27.smart') === '1'; } catch { return false; } });
+  const [smartRank, setSmartRank] = useState<{ id: string; sim: number }[] | null>(null);
+  const [smartNoText, setSmartNoText] = useState(0);
+  const [smartStat, setSmartStat] = useState('');
+  const [smartBusy, setSmartBusy] = useState(false);
+  const [smartPct, setSmartPct] = useState<number | null>(null);
+  const [smartLabel, setSmartLabel] = useState('');
+  const [smartErr, setSmartErr] = useState('');
+  const [smartAsk, setSmartAsk] = useState(false);
+  const smartReady = useRef(false);
+
+
+  const photos = useDb(() => listPhotos(account.id), [account.id], []);
+  const projects = useDb(() => listProjects(account.id), [account.id], []);
+  // R30: korpus teks OCR (lokal per perangkat — tidak diunggah). Peta id->teks
+  // dipakai kotak pencarian; peta id->entri untuk penanda & panel Detail.
+  const [ocrIdx, setOcrIdx] = useState<Map<string, OcrEntry>>(new Map());
+  const ocrStop = useRef(false);
+  const [ocrBulk, setOcrBulk] = useState<OcrBulkState>(OCR_BULK_IDLE);
+  useEffect(() => {
+    let alive = true;
+    const load = () => { ocrAll().then((all) => { if (alive) setOcrIdx(new Map(all.map((e) => [e.id, e]))); }).catch(() => {}); };
+    load();
+    const off = onOcrChange(load);
+    return () => { alive = false; off(); };
+  }, []);
+  const ocrTextMap = useMemo(() => { const m = new Map<string, string>(); ocrIdx.forEach((e, k) => m.set(k, e.text)); return m; }, [ocrIdx]);
+  // R22: folder galeri — cache lokal dulu (supaya cepat/offline), lalu segarkan dari server
+  useEffect(() => {
+    const cached = readFolderCache(account.id);
+    if (cached) setFolders(cached);
+    let alive = true;
+    fetchFolders().then((fs) => { if (!alive) return; setFolders(fs); writeFolderCache(account.id, fs); })
+      .catch(() => { if (alive && !cached) setFolders([]); });
+    return () => { alive = false; };
+  }, [account.id]);
+
+  const syncTick = useSyncExternalStore(subscribeSync, getSyncStatus).lastSyncAt;
+
+  useEffect(() => { void pruneThumbs(3000); }, []);
+  // R18b: buang tag momen untuk foto yang sudah tidak ada (murah — jalan saat jumlah berubah)
+  useEffect(() => { if (photos.length) pruneMoments(photos.map((p) => p.id)); }, [photos.length]);
+  // R30: buang entri korpus akun ini yang fotonya sudah tidak ada
+  useEffect(() => { if (photos.length && ocrIdx.size) void ocrPrune(account.id, new Set(photos.map((p) => p.id))); }, [account.id, photos.length, ocrIdx.size]);
+  const ocrPlan = useMemo(() => pickOcrTargets(photos, new Set(ocrIdx.keys())), [photos, ocrIdx]);
+  async function saveOcrText(ph: PhotoRec, text: string) {
+    const plan = planOcrSave(ph.id, account.id, text);
+    if (!plan.ok || !plan.entry) throw new Error(plan.reason ?? 'Teks tidak valid.');
+    try { await ocrSave(plan.entry); } catch { throw new Error('Gagal menyimpan ke penyimpanan perangkat — coba lagi.'); }
+    toast(`Teks ${plan.entry.words} kata tersimpan — foto ini kini bisa dicari lewat kotak pencarian.`, 'ok');
+  }
+  async function deleteOcrText(ph: PhotoRec) {
+    await ocrDelete(ph.id);
+    toast('Teks dihapus dari pencarian (foto asli tidak berubah).', 'ok');
+  }
+  /** R30: bangun korpus — baca teks foto satu per satu, tiap hasil langsung
+   *  tersimpan (kemajuan tidak hangus bila dihentikan). 5 gagal beruntun =
+   *  berhenti jujur (kemungkinan mesin/memori bermasalah). */
+  async function runOcrBulk() {
+    const targets = ocrPlan.targets;
+    if (!targets.length || ocrBulk.busy) return;
+    ocrStop.current = false;
+    setOcrBulk({ ...OCR_BULK_IDLE, open: true, busy: true, total: targets.length, label: 'Menyiapkan…' });
+    let ok = 0, fail = 0, skip = 0, words = 0, consec = 0, stopped = false;
+    for (let i = 0; i < targets.length; i++) {
+      if (ocrStop.current) { stopped = true; break; }
+      const t = targets[i];
+      let bad = false;
+      try {
+        let src = await getBlob(t.id, t.loc);
+        if (!src && t.state === 'synced') src = await downloadFull(t);
+        if (!src) { skip++; bad = true; }
+        else {
+          const text = await ocrPhoto(src, (label, pct) => { setOcrBulk((s) => ({ ...s, label: `${i + 1}/${targets.length} ${label}`, pct: typeof pct === 'number' ? pct : null })); });
+          const plan = planOcrSave(t.id, account.id, text);
+          if (plan.ok && plan.entry) { await ocrSave(plan.entry); ok++; words += plan.entry.words; }
+          else { skip++; bad = true; }
+        }
+      } catch { fail++; bad = true; }
+      consec = bad ? consec + 1 : 0;
+      setOcrBulk((s) => ({ ...s, done: i + 1, ok, fail, skip, words, label: `${i + 1}/${targets.length}`, pct: null }));
+      if (consec >= 5) {
+        setOcrBulk((s) => ({ ...s, busy: false, err: 'Berhenti — 5 foto beruntun gagal (kemungkinan mesin/memori bermasalah). Muat ulang halaman lalu jalankan lagi; yang sudah tersimpan tidak diulang.' }));
+        return;
+      }
+    }
+    setOcrBulk((s) => ({ ...s, busy: false, pct: null, err: stopped ? 'Dihentikan — kemajuan yang sudah tersimpan tidak hilang. Jalankan lagi untuk melanjutkan sisa foto.' : s.err }));
+    toast(`Indeks teks${stopped ? ' dihentikan' : ' selesai'}: ${ok} tersimpan (${words} kata), ${fail} gagal${skip ? `, ${skip} dilewati` : ''}.`, ok || stopped ? 'ok' : 'err');
+  }
+  useEffect(() => { setRows(200); }, [dq, f, proj, clsF, dev, gpsF, preset, sortKey, sortDir, gmode, curFolder]); // R22: reset juga saat pindah folder
+  // R22: preferensi tampilan + himpunan folder (disimpan di perangkat ini)
+  useEffect(() => { try { localStorage.setItem('r22.gmode', gmode); } catch { /* */ } }, [gmode]);
+  useEffect(() => { try { localStorage.setItem('r22.cols', String(colsSetting)); } catch { /* */ } }, [colsSetting]);
+  // R29: tombol +/− kepadatan kisi — dari "oto" mulai 4 (HP) / 8 (PC), jangkauan 3-16.
+  function stepCols(d: number) {
+    const base = colsSetting || (typeof matchMedia !== 'undefined' && matchMedia('(min-width: 960px)').matches ? 8 : 4);
+    setColsSetting(Math.min(16, Math.max(3, base + d)));
+  }
+  // R27: preferensi Pintar tersimpan di perangkat ini; hasil pintar hangus
+  // saat kata kunci / sumber foto berubah — ketik ulang lalu tekan Enter.
+  useEffect(() => { try { localStorage.setItem('r27.smart', smartOn ? '1' : '0'); } catch { /* */ } }, [smartOn]);
+  useEffect(() => { setSmartRank(null); setSmartErr(''); setSmartStat(''); setSmartNoText(0); }, [dq, smartOn, gmode, curFolder]);
+  const subs = useMemo(() => childFolders(folders, curFolder), [folders, curFolder]);
+  const crumbs = useMemo(() => folderPath(folders ?? [], curFolder), [folders, curFolder]);
+  const curFolderRec = useMemo(() => (curFolder === '' ? null : folders?.find((x) => x.id === curFolder) ?? null), [folders, curFolder]);
+  const directCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const p of photos) { if (p.state === 'delete_pending' || !p.folderId) continue; m.set(p.folderId, (m.get(p.folderId) ?? 0) + 1); }
+    return m;
+  }, [photos]);
+  const subCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of folders ?? []) m.set(f.id, 0);
+    for (const f of folders ?? []) if (f.parentId) m.set(f.parentId, (m.get(f.parentId) ?? 0) + 1);
+    return m;
+  }, [folders]);
+
+
+  const tokens = useMemo(() => tokenize(dq), [dq]);
+  // R27: saat Pintar aktif + ada kata kunci, pencocokan kata persis dimatikan —
+  // teks diarahkan lewat peringkat kemiripan makna (simMap) di hilir; saringan
+  // lain (kelas/project/perangkat/waktu) tetap bekerja seperti biasa.
+  const smartLive = smartOn && dq.trim().length > 0;
+  const effTokens = smartLive ? [] : tokens;
+  const range = useMemo(() => presetRange(preset), [preset]);
+  const filters = useMemo<Filters>(() => ({ tokens: effTokens, className: clsF, project: proj, device: dev, from: range.from, to: range.to }), [effTokens, clsF, proj, dev, range.from, range.to]);
+
+  // R22: di mode Folder, himpunan foto mengikuti lokasi (akar = foto lepas).
+  const pool = useMemo(
+    () => (gmode === 'folder' ? photos.filter((p) => (curFolder === '' ? !p.folderId : p.folderId === curFolder)) : photos),
+    [photos, gmode, curFolder],
+  );
+  const matched = useMemo(() => pool.filter((p) => photoMatches(p, filters, ocrTextMap)), [pool, filters, ocrTextMap]);
+  // R27: hasil pintar (id -> kemiripan) dari runSmart; null = carian biasa.
+  const simMap = useMemo(() => (smartRank ? new Map(smartRank.map((r) => [r.id, r.sim])) : null), [smartRank]);
+
+  const counts = useMemo(() => {
+    const c = { all: 0, review: 0, pending: 0, synced: 0, failed: 0 } as Record<F, number>;
+    for (const p of matched) {
+      if (p.state === 'delete_pending') continue;
+      c.all++;
+      if (p.state === 'needs_review') c.review++;
+      else if (p.state === 'ready_to_upload' || p.state === 'uploading') c.pending++;
+      else if (p.state === 'synced') c.synced++;
+      else c.failed++;
+    }
+    return c;
+  }, [matched]);
+  const filtered = useMemo(() => matched
+    .filter((p) => matchS(f, p))
+    .filter((p) => (gpsF === '' ? true : gpsF === 'with' ? !!p.gps : !p.gps))
+    .filter((p) => (simMap ? simMap.has(p.id) : true)), [matched, f, gpsF, simMap]);
+  const sorted = useMemo(() => {
+    if (simMap && smartLive) {
+      // R27: urutan = kemiripan turun (terkemirip paling atas), seri fallback id.
+      return [...filtered].sort((a, b) => (simMap.get(b.id) ?? 0) - (simMap.get(a.id) ?? 0) || a.id.localeCompare(b.id));
+    }
+    return sortPhotos(filtered, sortKey, sortDir);
+  }, [filtered, sortKey, sortDir, simMap, smartLive]);
+
+  const classes = useMemo(() => Array.from(new Set(photos.map((p) => p.className).filter(Boolean))).sort((a, b) => a.localeCompare(b)), [photos]);
+  const devices = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of photos) if (!m.has(p.deviceId)) m.set(p.deviceId, p.deviceLabel || p.deviceId.slice(0, 8));
+    return [...m.entries()].map(([id, l]) => ({ id, label: l })).sort((a, b) => a.label.localeCompare(b.label));
+  }, [photos]);
+  const hasNoProject = photos.some((p) => !p.activityName && p.state !== 'delete_pending');
+  const gpsCount = useMemo(() => photos.filter((p) => p.gps && p.state !== 'delete_pending').length, [photos]);
+
+  const activeFilters = (clsF ? 1 : 0) + (proj ? 1 : 0) + (dev ? 1 : 0) + (gpsF ? 1 : 0) + (preset ? 1 : 0) + (tokens.length ? 1 : 0);
+  const sortLabel = SORTS.find(([k]) => k === sortKey)?.[1] ?? 'Waktu ambil';
+  const sel = photos.find((p) => p.id === open);
+
+  function toggleSel(id: string) {
+    setSelIds((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+  function exitSel() { setSelMode(false); setSelIds(new Set()); }
+
+  const onCtx = (p: PhotoRec, x: number, y: number) => setCtx({ p, x, y });
+
+  const ctxItems = (p: PhotoRec): CtxItem[] => [
+    { label: 'Buka', icon: <Eye size={16} />, onClick: () => setOpen(p.id) },
+    { label: p.state === 'needs_review' ? 'Beri nama…' : 'Ubah nama / project…', icon: <Pencil size={16} />, onClick: () => go('review', p.id) },
+    { label: 'Bagikan', icon: <Share2 size={16} />, onClick: () => { void sharePhoto(p).then(shareToast); } },
+    { label: 'Salin ke papan…', icon: <Copy size={16} />, onClick: () => { if (p.state !== 'synced') { toast('Item belum tersinkron (Cloud) — tidak bisa disalin.', 'info', 4000); return; } setClip([p.id]); toast('1 item tersalin ke papan — buka folder tujuan lalu tekan Tempel', 'ok', 4500); } },
+    ...(p.kind === 'photo' ? [{ label: 'Potong latar…', icon: <Scissors size={16} />, onClick: () => setCutSel([p]) }] : []),
+    { label: 'Ekspor (unduh)', icon: <Download size={16} />, onClick: () => { void exportPhoto(p).then((ok) => toast(ok ? 'Diunduh' : 'Gagal mengekspor', ok ? 'ok' : 'err')); } },
+    {
+      label: 'Hapus', icon: <Trash2 size={16} />, danger: true,
+      onClick: () => {
+        void (async () => {
+          const msg = p.state === 'synced' ? 'Hapus item ini dari perangkat DAN dari cloud? Tindakan ini tidak dapat dibatalkan.' : 'Hapus item ini dari perangkat? Tindakan ini tidak dapat dibatalkan.';
+          if (!(await appConfirm(msg, { title: 'Hapus item', danger: true, okLabel: 'Hapus' }))) return;
+          removePhoto(p.id).catch((e: any) => toast(e?.message ?? 'Gagal menghapus', 'err'));
+        })();
+      },
+    },
+  ];
+
+  // R27: jalankan pencarian pintar untuk kata kunci saat ini (dipanggil oleh
+  // Enter / tombol Pintar). Hasil: id -> kemiripan; saringan lain tetap di hilir.
+  async function runSmart() {
+    const query = dq.trim();
+    if (!query || smartBusy) return;
+    setSmartErr(''); setSmartRank(null); setSmartNoText(0); setSmartStat('');
+    setSmartBusy(true); setSmartLabel('Menyiapkan…'); setSmartPct(null);
+    try {
+      const res = await rankByMeaning(pool, query, (label, pct) => { setSmartLabel(label); setSmartPct(typeof pct === 'number' ? pct : null); });
+      const cut = applySimCut(res.ranked, SEM_MIN_SIM);
+      setSmartRank(cut.kept.map((r) => ({ id: r.p.id, sim: r.sim })));
+      setSmartNoText(res.noText);
+      const bits: string[] = [];
+      if (res.embedded) bits.push(`indeks baru ${res.embedded} item (lainnya dari cache perangkat)`);
+      if (res.cacheHit) bits.push(`${res.cacheHit} dari cache`);
+      if (res.noText) bits.push(`${res.noText} item tanpa teks dilewati`);
+      setSmartStat(bits.join(' · '));
+      smartReady.current = true;
+    } catch (e: any) {
+      setSmartErr(e?.message ?? 'Pencarian pintar gagal.');
+    } finally {
+      setSmartBusy(false); setSmartPct(null);
+    }
+  }
+
+  function toggleSmart() {
+    if (smartOn) { setSmartOn(false); return; }
+    if (!smartSupported()) { toast('Perangkat/browser ini tidak mendukung pencarian pintar (butuh WebAssembly + IndexedDB).', 'err', 5000); return; }
+    let asked = false;
+    try { asked = localStorage.getItem('r27.smart') !== null; } catch { /* */ }
+    if (asked || smartReady.current) { setSmartOn(true); if (dq.trim()) void runSmart(); return; }
+    setSmartAsk(true); // pertama kali: jelaskan biaya sebelum mengaktifkan
+  }
+
+  async function onUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (!files.length || upl !== null) return;
+    const tier = getWorkspaceCompression();
+    const videos = files.filter((x) => x.type.startsWith('video/'));
+    let compressVideos = false;
+    if (videos.length && tier !== 'original') {
+      compressVideos = await appConfirm(
+        `Kompres ${videos.length} video sesuai pengaturan workspace?\n\n` +
+        'Proses berjalan SEBANDING DURASI VIDEO (video 2 menit ± perlu 2 menit) dan layar harus tetap menyala.\n\n' +
+        'OK = kompres (hemat kuota) · Batal = simpan apa adanya.',
+        { title: 'Kompres video?', okLabel: 'Kompres', cancelLabel: 'Tanpa kompresi' },
+      );
+    }
+    let ok = 0;
+    const errs: string[] = [];
+    const notes: string[] = [];
+    let first: PhotoRec | null = null;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const label = file.name || `berkas ${i + 1}`;
+      try {
+        setUpl(`${i + 1}/${files.length}`);
+        const r = await importMediaFile(account.id, file, settings.activityName, {
+          compressVideo: compressVideos,
+          onProgress: (pct, msg) => setUpl(`${i + 1}/${files.length} · ${msg} ${pct}%`),
+        });
+        if (!first) first = r.rec;
+        ok++;
+        for (const n of r.notes) if (!notes.includes(n)) notes.push(n);
+      } catch (err: any) {
+        errs.push(`${label}: ${err?.message ?? 'gagal'}`);
+      }
+    }
+    setUpl(null);
+    if (ok) toast(`${ok} berkas diimpor — menunggu diberi nama${errs.length ? `, ${errs.length} gagal` : ''}`, errs.length ? 'info' : 'ok', 4500);
+    if (notes.length) toast(notes[0], 'info', 5000);
+    if (errs.length) toast(errs[0], 'err', 5000);
+    if (first) go('review', first.id);
+  }
+
+  async function exportCurrent() {
+    if (exp !== null || sorted.length === 0) return;
+    // R29: konfirmasi dulu — ekspor besar memakan kuota & waktu.
+    const est = sorted.reduce((s, p) => s + p.size, 0);
+    if (!(await appConfirm(`Ekspor ${sorted.length} item (±${formatBytes(est)}) sebagai ZIP + daftar CSV ke perangkat ini?`, { title: 'Ekspor yang tampil', okLabel: 'Ekspor' }))) return;
+    setExp('0');
+    try {
+      const ids = new Set(sorted.map((p) => p.id));
+      const r = await exportAllZip(account.id, (d, t) => setExp(`${d}/${t}`), { where: (p) => ids.has(p.id), folders: true });
+      toast(r.failed ? `${r.ok} item masuk ZIP, ${r.failed} gagal` : `${r.ok} item diekspor sesuai tampilan (folder per kelas + CSV)`, r.failed ? 'err' : 'ok', 5000);
+    } catch { toast('Ekspor gagal. Coba lagi.', 'err'); }
+    finally { setExp(null); }
+  }
+
+  async function doExportSel() {
+    if (exp !== null || selIds.size === 0) return;
+    setExp('0');
+    try {
+      const ids = new Set(selIds);
+      const r = await exportAllZip(account.id, (d, t) => setExp(`${d}/${t}`), { where: (p) => ids.has(p.id), folders: true });
+      toast(r.failed ? `${r.ok} item masuk ZIP, ${r.failed} gagal` : `${r.ok} item terpilih diekspor (folder per kelas + CSV)`, r.failed ? 'err' : 'ok', 5000);
+      exitSel();
+    } catch { toast('Ekspor gagal. Coba lagi.', 'err'); }
+    finally { setExp(null); }
+  }
+
+  async function doShareSel() {
+    if (!selIds.size || bulkBusy) return;
+    if (selIds.size > 10) { toast('Maksimal 10 berkas sekali berbagi — pilih lebih sedikit, atau pakai Ekspor ZIP.', 'info', 4500); return; }
+    setBulkBusy(true);
+    try {
+      const list = [...selIds].map((id) => photos.find((p) => p.id === id)).filter((p): p is PhotoRec => !!p);
+      const r = await shareSelected(list);
+      shareToast(r.outcome, `${r.ok} berkas dibagikan`);
+      if (r.outcome.result === 'shared') exitSel();
+    } finally { setBulkBusy(false); }
+  }
+
+  async function applyBulkProject(project: string) {
+    setBulkProject(false);
+    setBulkBusy(true);
+    try {
+      const r = await bulkEditMeta(account.id, [...selIds], { project });
+      toast(r.skipped ? `${r.changed} item dipindahkan, ${r.skipped} dilewati (sedang mengunggah)` : `${r.changed} item dipindahkan ke ${project || 'tanpa project'}`, 'ok', 4000);
+      exitSel();
+    } catch (e: any) { toast(e?.message ?? 'Gagal memindahkan.', 'err'); }
+    finally { setBulkBusy(false); }
+  }
+
+  async function applyBulkClass() {
+    const v = validateClass(bulkClassName);
+    if (!v.ok) { toast(v.error, 'err'); return; }
+    setBulkClass(false);
+    setBulkBusy(true);
+    try {
+      const r = await bulkEditMeta(account.id, [...selIds], { className: v.value });
+      toast(r.skipped ? `${r.changed} item diperbarui, ${r.skipped} dilewati (sedang mengunggah)` : `${r.changed} item diperbarui`, 'ok', 4000);
+      exitSel();
+    } catch (e: any) { toast(e?.message ?? 'Gagal memperbarui.', 'err'); }
+    finally { setBulkBusy(false); }
+  }
+
+  async function doBulkRemove() {
+    const list = [...selIds].map((id) => photos.find((p) => p.id === id)).filter((p): p is PhotoRec => !!p);
+    if (!list.length) return;
+    const nCloud = list.filter((p) => p.state === 'synced').length;
+    const nLocal = list.length - nCloud;
+    const msg = `Hapus ${list.length} item terpilih?\n` +
+      (nCloud ? `${nCloud} di antaranya juga dihapus dari CLOUD (seluruh perangkat).\n` : '') +
+      (nLocal ? `${nLocal} hanya ada di perangkat ini dan TIDAK bisa dikembalikan.` : 'Tindakan ini tidak dapat dibatalkan.');
+    if (!(await appConfirm(msg, { title: 'Hapus terpilih', danger: true, okLabel: 'Hapus' }))) return;
+    setBulkBusy(true);
+    try {
+      const r = await bulkRemove(account.id, [...selIds]);
+      toast(`${r.removed} item dihapus${r.skipped ? `, ${r.skipped} dilewati (sedang mengunggah)` : ''}`, 'ok', 4000);
+      exitSel();
+    } finally { setBulkBusy(false); }
+  }
+
+  function openCreateAlbum() {
+    const sel = photos.filter((p) => selIds.has(p.id));
+    const { ready, skipped, audio } = pickAlbumReady(sel);
+    if (!ready.length) {
+      toast('Belum ada item tersinkron (Cloud ✓) dalam pilihan — tunggu unggahan selesai dulu, lalu coba lagi.', 'info', 5000);
+      return;
+    }
+    setAlbumSel({ ready, skipped: skipped.length, audio: audio.length });
+  }
+  // R22: folder — segarkan daftar, buat/ubah nama/hapus, pindah foto terpilih
+  async function refreshFolders(silent = false) {
+    try { const fs = await fetchFolders(); setFolders(fs); writeFolderCache(account.id, fs); }
+    catch (e: any) { if (!silent) toast(e?.message ?? 'Gagal memuat folder.', 'err'); }
+  }
+  async function createFolderNow() {
+    const name = newFolderName.trim();
+    if (!name || folderBusy) return;
+    setFolderBusy(true);
+    try {
+      const r = await api.createFolder({ name, parentId: curFolder });
+      toast(`Folder "${r.folder.name}" dibuat`, 'ok');
+      setNewFolderOpen(false); setNewFolderName('');
+      await refreshFolders();
+    } catch (e: any) { toast(e?.message ?? 'Gagal membuat folder.', 'err'); }
+    finally { setFolderBusy(false); }
+  }
+  async function renameFolderNow() {
+    const name = renName.trim();
+    if (!name || !renFolder || folderBusy) return;
+    setFolderBusy(true);
+    try {
+      await api.renameFolder(renFolder.id, name);
+      toast('Nama folder diubah', 'ok');
+      setRenFolder(null);
+      await refreshFolders();
+    } catch (e: any) { toast(e?.message ?? 'Gagal mengubah nama.', 'err'); }
+    finally { setFolderBusy(false); }
+  }
+  async function deleteFolderAsk(f: FolderRec) {
+    const n = directCounts.get(f.id) ?? 0;
+    if (!(await appConfirm(`Hapus folder "${f.name}"?${n ? `\n${n} foto di dalamnya NAIK ke folder induk (foto tidak terhapus).` : ''} Subfolder juga ikut naik.`, { title: 'Hapus folder', danger: true, okLabel: 'Hapus' }))) return;
+    setFolderBusy(true);
+    try {
+      const r = await api.deleteFolder(f.id);
+      toast(`Folder dihapus${r.movedPhotos ? ` — ${r.movedPhotos} foto naik ke induk` : ''}`, 'ok', 4500);
+      if (curFolder === f.id) setCurFolder(f.parentId);
+      await refreshFolders();
+    } catch (e: any) { toast(e?.message ?? 'Gagal menghapus folder.', 'err'); }
+    finally { setFolderBusy(false); }
+  }
+  async function moveSel(target: string | null) {
+    if (moveBusy) return;
+    setMoveBusy(true);
+    try {
+      const r = await moveSelectedToFolder(photos, selIds, target);
+      if (!r.moved) toast(r.skipped ? `Tidak ada yang dipindah — ${r.skipped} item belum tersinkron (Cloud).` : 'Tidak ada yang berubah.', 'info', 4500);
+      else toast(r.skipped ? `${r.moved} item dipindahkan, ${r.skipped} dilewati (belum tersinkron)` : `${r.moved} item dipindahkan`, 'ok', 4000);
+      setMoveOpen(false);
+      exitSel();
+    } catch (e: any) { toast(e?.message ?? 'Gagal memindahkan.', 'err'); }
+    finally { setMoveBusy(false); }
+  }
+  // R23: salin/tempel fisik — papan salin (pilih -> Salin; folder tujuan -> Tempel)
+  function salinSel() {
+    if (!selIds.size) return;
+    const ok = photos.filter((p) => selIds.has(p.id) && p.state === 'synced' && !p.metaDirty);
+    if (!ok.length) { toast('Pilihan belum ada yang tersinkron (Cloud) — tunggu unggahan selesai.', 'info', 4500); return; }
+    setClip(ok.map((p) => p.id));
+    toast(`${ok.length} item tersalin ke papan — buka folder tujuan lalu tekan Tempel`, 'ok', 4500);
+  }
+  async function pasteClip() {
+    if (!clip || !clip.length || pasteBusy) return;
+    const target = gmode === 'folder' ? curFolder || null : null;
+    setPasteBusy(true);
+    try {
+      const r = await copyPhotosToFolder(photos, clip, target);
+      const tujuan = target === null ? 'galeri akar' : folderLabel(folders ?? [], target) || 'folder';
+      if (r.copied) {
+        toast(`${r.copied} item disalin ke ${tujuan} — salinan muncul setelah sinkron`, 'ok', 5000);
+        setClip(r.remaining.length ? r.remaining : null);
+      } else if (r.error) {
+        toast(r.error, 'err', 5000);
+        if (r.remaining.length) setClip(r.remaining);
+      } else {
+        toast(r.skipped ? `Tidak ada yang disalin — ${r.skipped} item belum tersinkron.` : 'Tidak ada yang disalin.', 'info', 4500);
+        setClip(null);
+      }
+      if (r.failed) toast(`${r.failed} item ditolak server saat disalin.`, 'info', 5000);
+    } finally { setPasteBusy(false); }
+  }
+
+  // R23: tarik-lepas antar folder — sentuh: tahan +-1/3 detik lalu geser; PC: tahan klik kiri.
+  const dragRef = useRef<{ ids: string[]; x: number; y: number; over: string | null } | null>(null);
+  const ghostRef = useRef<HTMLDivElement | null>(null);
+  const dragCleanRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => { dragCleanRef.current?.(); }, []); // lepas semua pendengar bila layar ditutup
+  function dragStart(e: React.PointerEvent, p: PhotoRec) {
+    if (dragRef.current || dragCleanRef.current) return; // seretan lain sedang berjalan
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const wrapEl = e.currentTarget as HTMLDivElement;
+    const pid = e.pointerId;
+    const startX = e.clientX; const startY = e.clientY;
+    const picked = selMode && selIds.has(p.id) ? [...selIds] : [p.id];
+    let timer = 0;
+    let done = false;
+    const detachAll = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('touchmove', blockTouch);
+      document.removeEventListener('contextmenu', blockCtx);
+    };
+    const finish = () => {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      timer = 0;
+      detachAll();
+      dragRef.current = null;
+      setDrag(null);
+      document.body.classList.remove('r23-dragging');
+      setTimeout(() => document.removeEventListener('click', blockClick, true), 0);
+      dragCleanRef.current = null;
+    };
+    const blockClick = (ev: Event) => { ev.stopPropagation(); ev.preventDefault(); }; // seretan tidak boleh menjadi klik
+    const blockTouch = (ev: TouchEvent) => { if (dragRef.current) ev.preventDefault(); }; // cegah gulir layar saat menyeret
+    const blockCtx = (ev: Event) => { if (dragRef.current) ev.preventDefault(); };
+    const onMove = (ev: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) { // belum aktif: bergeser jauh = sedang menggulir, bukan menyeret
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 10) finish();
+        return;
+      }
+      d.x = ev.clientX; d.y = ev.clientY;
+      if (ghostRef.current) ghostRef.current.style.transform = ghostPos(d);
+      const el = document.elementFromPoint(d.x, d.y)?.closest('[data-droptarget]');
+      const over = el ? el.getAttribute('data-droptarget') : null;
+      if (over !== d.over) { d.over = over; setDrag({ count: d.ids.length, over }); }
+    };
+    const onUp = (ev: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) { finish(); return; } // ketukan biasa — klik dibiarkan lewat ke sel
+      const x = ev.clientX; const y = ev.clientY;
+      const ids = d.ids;
+      finish();
+      const el = document.elementFromPoint(x, y)?.closest('[data-droptarget]');
+      if (!el) return; // dilepas bukan di atas folder — batal tanpa pesan
+      const attr = el.getAttribute('data-droptarget');
+      const target = attr === 'root' ? null : attr;
+      const eff = ids.filter((id) => { const q = photos.find((z) => z.id === id); return !!q && (q.folderId ?? null) !== target; });
+      if (!eff.length) { toast('Sudah berada di folder itu — tidak ada yang berubah.', 'info', 3500); return; }
+      void (async () => {
+        try {
+          const r = await moveSelectedToFolder(photos, new Set(eff), target);
+          if (!r.moved) toast(r.skipped ? `Tidak ada yang dipindah — ${r.skipped} item belum tersinkron (Cloud).` : 'Tidak ada yang berubah.', 'info', 4500);
+          else toast(r.skipped ? `${r.moved} item dipindahkan, ${r.skipped} dilewati (belum tersinkron)` : `${r.moved} item dipindahkan`, 'ok', 4000);
+        } catch (err: any) { toast(err?.message ?? 'Gagal memindahkan.', 'err'); }
+      })();
+    };
+    const onCancel = () => finish();
+    const activate = () => {
+      timer = 0;
+      const okIds = photos.filter((q) => picked.includes(q.id) && q.state === 'synced' && !q.metaDirty).map((q) => q.id);
+      if (!okIds.length) { toast('Item belum tersinkron (Cloud) — tidak bisa dipindah.', 'info', 4000); finish(); return; }
+      dragRef.current = { ids: okIds, x: startX, y: startY, over: null };
+      setDrag({ count: okIds.length, over: null });
+      document.body.classList.add('r23-dragging');
+      try { wrapEl.setPointerCapture(pid); } catch { /* tak didukung — pendengar window sudah cukup */ }
+      window.addEventListener('touchmove', blockTouch, { passive: false });
+      document.addEventListener('contextmenu', blockCtx);
+      document.addEventListener('click', blockClick, true);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    dragCleanRef.current = finish;
+    timer = window.setTimeout(activate, 320);
+  }
+
+
+  return (
+    <div className="screen">
+      <Bar title="Galeri" onBack={back}
+        right={!selMode ? (<>
+          <button className="icon-btn" onClick={() => setShowRec(true)} aria-label="Rekam audio" title="Rekam audio — catatan suara untuk arsip"><Mic size={20} /></button>
+          <button className="icon-btn" onClick={() => setShowAlbums(true)} aria-label="Album berbagi" title="Album berbagi — tautan/QR untuk wali murid"><QrCode size={20} /></button>
+          <button className="icon-btn" onClick={() => setShowSys(true)} aria-label="Informasi sistem" title="Informasi sistem &amp; kemampuan kamera"><Info size={20} /></button>
+          {sorted.length > 0 && <button className="icon-btn" onClick={exportCurrent} disabled={exp !== null} aria-label="Ekspor yang tampil (ZIP + CSV)" title="Ekspor ZIP"><Download size={20} /></button>}
+        </>) : undefined} />
+
+      <div className="gsearch">
+        <Search size={18} />
+        <input className="input" style={{ flex: 1, minWidth: 0 }} value={q} onChange={(e) => setQ(e.target.value)}
+          placeholder="Cari: nama, kelas, project, catatan, teks foto…" enterKeyHint="search" aria-label="Pencarian"
+          onKeyDown={(e) => { if (e.key === 'Enter' && smartOn && dq.trim()) void runSmart(); } } />
+        {q && <button className="icon-btn" onClick={() => setQ('')} aria-label="Hapus pencarian">✕</button>}
+        <button className={`chip ${smartOn ? 'sel' : ''}`} onClick={toggleSmart} aria-pressed={smartOn}
+          title="Pintar — cari berdasar makna (bukan kata persis). Aktifkan lalu tekan Enter."><Sparkles size={14} />Pintar</button>
+      </div>
+
+      <div className="tabs">{FILTERS.map(([k, l]) => <button key={k} className={f === k ? 'sel' : ''} onClick={() => setF(k)}>{l} ({counts[k]})</button>)}</div>
+
+      {projects.length > 0 && (
+        <div className="chips-row">
+          <button className={`chip ${proj === '' ? 'sel' : ''}`} onClick={() => setProj('')}>Semua project</button>
+          {projects.map((p) => <button key={p.id} className={`chip ${proj === p.name ? 'sel' : ''}`} onClick={() => setProj(p.name)}>{p.name}</button>)}
+          {hasNoProject && <button className={`chip ${proj === NOPROJ ? 'sel' : ''}`} onClick={() => setProj(NOPROJ)}>— tanpa project</button>}
+        </div>
+      )}
+
+      <div className="fbar">
+        <button className="btn" onClick={() => setShowFilters(true)}><SlidersHorizontal size={16} />Saring{activeFilters ? ` (${activeFilters})` : ''}</button>
+        <button className="btn sortbtn" onClick={() => setShowSort(true)} title={`Urutkan: ${sortLabel}`} aria-label="Urutkan">
+          <ArrowDownUp size={16} /><span className="sortlbl">{sortLabel} {sortDir === 'asc' ? '↑' : '↓'}</span>
+        </button>
+        <span className="spacer" />
+        <button className="btn" onClick={() => setSelMode(true)} disabled={sorted.length === 0}><CheckSquare size={16} />Pilih</button>
+        <button className="btn" onClick={() => fileRef.current?.click()} disabled={upl !== null}><Upload size={16} />Impor</button>
+        {ocrSupported() && (
+          <button className="btn" onClick={() => setOcrBulk((s) => ({ ...OCR_BULK_IDLE, open: true }))} disabled={ocrBulk.busy}
+            title="Bangun indeks teks foto — hasil OCR tersimpan di perangkat & bisa dicari"><ScanText size={16} />Indeks teks</button>
+        )}
+      </div>
+      <div className="fbar">
+        <span className="hint">{sorted.length} item{smartLive && smartRank ? ' (diurutkan kemiripan makna)' : ''}</span>
+        <span className="spacer" />
+        <button className={`btn ${gmode === 'folder' ? 'primary' : ''}`} onClick={() => { setGmode(gmode === 'folder' ? 'galeri' : 'folder'); setCurFolder(''); }} aria-pressed={gmode === 'folder'} title="Mode folder — telusuri & tata folder"><Folder size={16} />Folder</button>
+        {view === 'grid' && (
+          <span className="colstep" role="group" aria-label="Kepadatan kisi">
+            <button onClick={() => stepCols(-1)} aria-label="Kolom lebih sedikit" disabled={colsSetting === 0}>−</button>
+            <button className="colstep-n" onClick={() => setShowDensity(true)} aria-label="Atur kepadatan kisi" title="Kepadatan kisi (jumlah kolom)">{colsSetting === 0 ? 'oto' : colsSetting}</button>
+            <button onClick={() => stepCols(1)} aria-label="Kolom lebih banyak">+</button>
+          </span>
+        )}
+        <button className={`btn ${view === 'grid' ? 'primary' : ''}`} onClick={() => setView('grid')} aria-label="Tampilan kisi" aria-pressed={view === 'grid'} title="Tampilan kisi"><LayoutGrid size={16} /></button>
+        <button className={`btn ${view === 'tabel' ? 'primary' : ''}`} onClick={() => setView('tabel')} aria-label="Tampilan tabel" aria-pressed={view === 'tabel'} title="Tampilan tabel (ringkas)"><List size={16} /></button>
+        <button className={`btn ${view === 'detail' ? 'primary' : ''}`} onClick={() => setView('detail')} aria-label="Tampilan rincian" aria-pressed={view === 'detail'} title="Tampilan rincian (thumbnail + info)"><Rows3 size={16} /></button>
+      </div>
+      {smartBusy && (
+        <div style={{ padding: '6px 12px' }}>
+          {smartPct != null ? (
+            <>
+              <div className="meter" role="progressbar" aria-valuenow={smartPct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres pencarian pintar"><div style={{ width: `${smartPct}%` }} /></div>
+              <p className="hint">{smartLabel} {smartPct}% — jangan tutup layar ini.</p>
+            </>
+          ) : <p className="hint">{smartLabel} — jangan tutup layar ini.</p>}
+        </div>
+      )}
+      {smartLive && !smartBusy && smartErr && (
+        <p className="err-text" style={{ margin: '0 12px' }} role="alert">{smartErr} <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setSmartOn(false)}>Matikan Pintar</button></p>
+      )}
+      {smartLive && !smartBusy && !smartErr && smartRank && smartRank.length === 0 && (
+        <p className="hint" style={{ margin: '0 12px' }}>Tidak ada yang cukup mirip dengan “{dq}” — coba frasa lain, atau matikan Pintar untuk pencarian kata persis.</p>
+      )}
+      {smartLive && !smartBusy && !smartErr && smartRank && smartRank.length > 0 && smartStat && (
+        <p className="hint" style={{ margin: '0 12px' }}>Pintar: {smartStat}. Cth: frasa beda tetap ketemu asal maknanya mirip — kata persis tidak diwajibkan.</p>
+      )}
+      {smartAsk && (
+        <div className="modal" onClick={() => setSmartAsk(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <b><Sparkles size={16} /> Pencarian pintar</b>
+            <p className="hint">Mencari berdasar MAKNA — “upacara bendera” juga menemukan item bertulis “hari kemerdekaan”, tanpa perlu kata yang sama. Saringan lain (kelas/project/perangkat/waktu) tetap bekerja.</p>
+            <p className="fs-section">Jujur soal biaya</p>
+            <p className="hint">• Sekali pakai pertama mengunduh ±136 MB (model 118 MB + kamus 17 MB + mesin 0,6 MB) — selanjutnya tersimpan di perangkat. Sebaiknya lewat wifi.<br />• Mesin wasm ±14 MB sudah ada bila pernah memakai Potong latar.<br />• AI bekerja DI PERANGKAT: teks nama/kelas/project/catatan TIDAK diunggah.<br />• Pencarian pertama membuat indeks per item — bisa 1–3 menit untuk ratusan foto (tergantung perangkat); layar tetap menyala.<br />• HP dengan RAM kecil bisa gagal memuat model — kalau gagal, matikan Pintar dan pakai pencarian biasa.</p>
+            <div className="row" style={{ marginTop: 10 }}>
+              <button className="btn primary" onClick={() => { setSmartAsk(false); setSmartOn(true); if (dq.trim()) void runSmart(); }}>Aktifkan</button>
+              <button className="btn" onClick={() => setSmartAsk(false)}>Jangan dulu</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {ocrBulk.open && (
+        <div className="modal" onClick={() => { if (!ocrBulk.busy) setOcrBulk((s) => ({ ...s, open: false })); }}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <b><ScanText size={16} /> Indeks teks foto (OCR)</b>
+            <p className="hint">Mesin membaca tulisan di foto (pengumuman, spanduk, dokumen) lalu menyimpan teksnya <b>di perangkat ini</b> supaya kotak pencarian galeri bisa menemukannya. Foto asli tidak berubah; teks TIDAK diunggah. Kesalahan baca bisa diperbaiki lewat Detail foto → Baca teks → sunting → Perbarui.</p>
+            <div className="kv"><span>Sudah terindeks</span><b>{ocrIdx.size} foto</b></div>
+            <div className="kv"><span>Menunggu indeks</span><b>{ocrPlan.targets.length} foto{ocrPlan.capped ? ` — ditutup ${OCR_BULK_MAX} per putaran, jalankan ulang untuk lanjut` : ''}</b></div>
+            {ocrPlan.cloud > 0 && <div className="kv"><span>Perlu unduhan cloud</span><b>{ocrPlan.cloud} foto (memakai kuota internet)</b></div>}
+            {ocrPlan.targets.length > 0 && (
+              <p className="hint">Jujur soal biaya: pemakai pertama mengunduh ±5,3 MB (sekali saja); ±2–6 detik per foto di laptop, lebih lama di HP; layar ini jangan ditutup selama proses. Foto tanpa tulisan terbaca dihitung gagal — itu normal. Pencarian Pintar (R27) belum membaca teks OCR — kotak pencarian biasa yang membacanya.</p>
+            )}
+            {ocrBulk.busy ? (
+              <>
+                {ocrBulk.pct != null && (
+                  <div className="meter" role="progressbar" aria-valuenow={ocrBulk.pct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres indeks teks"><div style={{ width: `${ocrBulk.pct}%` }} /></div>
+                )}
+                <p className="hint">{ocrBulk.label}{ocrBulk.pct != null ? ` — ${ocrBulk.pct}%` : ''} — jangan tutup layar ini.</p>
+                <p className="hint">Tersimpan {ocrBulk.ok} · gagal {ocrBulk.fail}{ocrBulk.skip ? ` · dilewati ${ocrBulk.skip}` : ''} dari {ocrBulk.total}</p>
+                <button className="btn block" style={{ marginTop: 8 }} onClick={() => { ocrStop.current = true; }}>Hentikan (kemajuan tersimpan)</button>
+              </>
+            ) : (
+              <>
+                {ocrBulk.err && <p className="err-text" role="alert">{ocrBulk.err}</p>}
+                {ocrBulk.done > 0 && <p className="hint">Putaran terakhir: {ocrBulk.ok} tersimpan ({ocrBulk.words} kata){ocrBulk.fail ? `, ${ocrBulk.fail} gagal` : ''}{ocrBulk.skip ? `, ${ocrBulk.skip} dilewati` : ''}.</p>}
+                <div className="row" style={{ marginTop: 10 }}>
+                  <button className="btn primary" disabled={!ocrPlan.targets.length} onClick={() => void runOcrBulk()}>
+                    <ScanText size={16} />{ocrPlan.targets.length ? `Mulai baca ${ocrPlan.targets.length} foto` : 'Semua sudah terindeks'}
+                  </button>
+                  <button className="btn" onClick={() => setOcrBulk((s) => ({ ...s, open: false }))}>Tutup</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      {gmode === 'folder' && (
+        <div className="fbrowse">
+          <div className="fcrumbs" aria-label="Lokasi folder saat ini">
+            <button className={`fcrumb${curFolder === '' ? ' cur' : ''}${drag ? ' drop-hint' : ''}${drag?.over === 'root' ? ' drop-over' : ''}`} data-droptarget="root" onClick={() => setCurFolder('')}>Akar</button>
+            {crumbs.map((c) => (
+              <span key={c.id} className="fcrumbseg">
+                <span className="fsep" aria-hidden="true"><ChevronRight size={13} /></span>
+                <button className={`fcrumb${c.id === curFolder ? ' cur' : ''}${drag ? ' drop-hint' : ''}${drag?.over === c.id ? ' drop-over' : ''}`} data-droptarget={c.id} onClick={() => setCurFolder(c.id)}>{c.name}</button>
+              </span>
+            ))}
+          </div>
+          <div className="fbar" style={{ padding: '6px 0', border: 0, background: 'none' }}>
+            <button className="btn" onClick={() => { setNewFolderName(''); setNewFolderOpen(true); }} disabled={folderBusy || folders === null}><FolderPlus size={16} />Folder baru</button>
+            {clip && (
+              <button className="btn primary" onClick={() => void pasteClip()} disabled={folderBusy || pasteBusy} title="Tempel salinan ke sini (berkas baru)">
+                <ClipboardPaste size={16} />Tempel{clip.length ? ` (${clip.length})` : ''}
+              </button>
+            )}
+            {curFolderRec && (
+              <>
+                <button className="btn" onClick={() => { setRenName(curFolderRec.name); setRenFolder(curFolderRec); }} disabled={folderBusy}><Pencil size={16} />Ubah nama</button>
+                <button className="btn danger" onClick={() => void deleteFolderAsk(curFolderRec)} disabled={folderBusy}><Trash2 size={16} />Hapus folder</button>
+              </>
+            )}
+            <span className="spacer" />
+            {/* R29: status ringkas inline — dulu blok besar "Tidak ada subfolder" menutupi foto */}
+            <span className="hint">{folders === null ? 'Memuat folder…' : subs.length === 0 ? (curFolder === '' ? 'belum ada folder' : 'belum ada subfolder') : `${subs.length} folder`}</span>
+            <button className={`btn sm ${folderView === 'baris' ? 'primary' : ''}`} onClick={() => setFolderView('baris')} aria-pressed={folderView === 'baris'} title="Folder: baris ringkas" aria-label="Folder: baris"><List size={15} /></button>
+            <button className={`btn sm ${folderView === 'kartu' ? 'primary' : ''}`} onClick={() => setFolderView('kartu')} aria-pressed={folderView === 'kartu'} title="Folder: kartu" aria-label="Folder: kartu"><LayoutGrid size={15} /></button>
+          </div>
+          {folders !== null && subs.length > 0 && (folderView === 'baris' ? (
+            <div className="frows">
+              {subs.map((f) => (
+                <div key={f.id} className={'frow' + (drag ? ' drop-hint' : '') + (drag?.over === f.id ? ' drop-over' : '')} data-droptarget={f.id}>
+                  <button className="frow-main" onClick={() => setCurFolder(f.id)} aria-label={`Buka folder ${f.name}`}>
+                    <Folder size={16} aria-hidden="true" />
+                    <span className="frow-name">{f.name}</span>
+                    <span className="frow-meta">{directCounts.get(f.id) ?? 0} foto{subCounts.get(f.id) ? ` · ${subCounts.get(f.id)} sub` : ''}</span>
+                    <ChevronRight size={14} className="frow-chev" aria-hidden="true" />
+                  </button>
+                  <button className="icon-btn frow-act" onClick={() => { setRenName(f.name); setRenFolder(f); }} disabled={folderBusy} aria-label={`Ubah nama folder ${f.name}`} title="Ubah nama"><Pencil size={14} /></button>
+                  <button className="icon-btn frow-act" onClick={() => void deleteFolderAsk(f)} disabled={folderBusy} aria-label={`Hapus folder ${f.name}`} title="Hapus folder — isi naik ke induk"><Trash2 size={14} /></button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="fgrid">
+              {subs.map((f) => (
+                <FolderCard key={f.id} f={f} nFoto={directCounts.get(f.id) ?? 0} nSub={subCounts.get(f.id) ?? 0} busy={folderBusy}
+                  onOpen={() => setCurFolder(f.id)}
+                  onRename={() => { setRenName(f.name); setRenFolder(f); }}
+                  onDelete={() => void deleteFolderAsk(f)} />
+              ))}
+            </div>
+          ))}
+          {curFolder === '' && photos.some((p) => !p.folderId) && (
+            <p className="hint" style={{ padding: '0 0 4px' }}>Foto di bawah ini belum masuk folder mana pun (galeri akar). Pilih foto lalu tekan Folder… untuk memindahkan.</p>
+          )}
+        </div>
+      )}
+      <input ref={fileRef} type="file" accept="image/*,video/*,audio/*" multiple style={{ display: 'none' }} onChange={onUpload} />
+      {(exp !== null || upl !== null) && <p className="hint" style={{ padding: '6px 12px', margin: 0 }}>{upl !== null ? `Mengimpor… ${upl}` : `Menyiapkan ZIP… ${exp}`}</p>}
+
+      {photos.length === 0 ? (
+        <div style={{ padding: 16 }}>
+          <p className="empty">Belum ada foto. Motret dari kamera, rekam audio lewat ikon mic, atau impor foto/video/audio dari perangkat.</p>
+          <button className="btn block" onClick={() => fileRef.current?.click()} disabled={upl !== null}><Upload size={18} />Impor foto / video dari perangkat</button>
+        </div>
+      ) : sorted.length === 0 ? (
+        <p className="hint" style={{ padding: '10px 14px', textAlign: 'center' }}>{gmode === 'folder' && curFolder === '' && photos.length > 0 ? 'Semua foto sudah berada di folder — tidak ada foto lepas di galeri akar.' : 'Tidak ada yang cocok. Coba ubah pencarian atau saringan.'}</p>
+      ) : view === 'tabel' ? (
+        <div className="tscroll">
+          <table className="tbl">
+            <thead>
+              <tr>
+                {selMode && <th />}
+                <th />
+                <th>Nama file</th><th>Anak</th><th>Kelas</th><th>Project</th><th>Catatan</th><th>Perangkat</th><th>Tanggal</th><th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.slice(0, rows).map((p) => (
+                <Row key={p.id} p={p} syncTick={syncTick} selMode={selMode} selected={selIds.has(p.id)} ocr={ocrIdx.has(p.id)}
+                  onToggle={() => toggleSel(p.id)} onOpen={() => setOpen(p.id)} onCtx={onCtx} />
+              ))}
+            </tbody>
+          </table>
+          {sorted.length > rows && (
+            <button className="btn tmore" onClick={() => setRows((r) => r + 200)}>
+              Tampilkan {Math.min(200, sorted.length - rows)} baris lagi ({rows} dari {sorted.length})
+            </button>
+          )}
+        </div>
+      ) : view === 'detail' ? (
+        <div className="dscroll">
+          {sorted.slice(0, rows).map((p) => (
+            <DetailRow key={p.id} p={p} syncTick={syncTick} selMode={selMode} selected={selIds.has(p.id)} ocrWords={ocrIdx.get(p.id)?.words ?? null}
+              onToggle={() => toggleSel(p.id)} onOpen={() => setOpen(p.id)} onCtx={onCtx} />
+          ))}
+          {sorted.length > rows && (
+            <button className="btn tmore" onClick={() => setRows((r) => r + 200)}>
+              Tampilkan {Math.min(200, sorted.length - rows)} lagi ({rows} dari {sorted.length})
+            </button>
+          )}
+        </div>
+      ) : (
+        <VirtualGrid items={sorted} keyOf={(p) => p.id} ariaLabel="Galeri" cols={colsSetting || undefined}
+          render={(p) => (
+            <div className="celldragwrap" onPointerDown={dragOn ? (e) => dragStart(e, p) : undefined}>
+              <Cell p={p} syncTick={syncTick} selMode={selMode} selected={selIds.has(p.id)} ocr={ocrIdx.has(p.id)}
+                onToggle={() => toggleSel(p.id)} onOpen={() => setOpen(p.id)} onCtx={onCtx} />
+            </div>
+          )} />
+      )}
+
+      {selMode && (
+        <div className="selbar">
+          <div className="row" style={{ marginBottom: 6 }}>
+            <button className="btn" onClick={exitSel}><X size={16} />Batal</button>
+            <span className="hint" style={{ flex: 1, textAlign: 'center' }}><b>{selIds.size}</b> dipilih</span>
+            <button className="btn" onClick={() => setSelIds(new Set(sorted.map((p) => p.id)))}>Pilih semua ({sorted.length})</button>
+          </div>
+          <div className="row wrap">
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={doShareSel}><Share2 size={16} />Bagikan</button>
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={doExportSel}><Download size={16} />Ekspor</button>
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={() => setBulkProject(true)}>Project…</button>
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={() => { setBulkClassName(''); setBulkClass(true); }}>Kelas…</button>
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={salinSel} title="Salin ke papan — tempel di folder lain sebagai berkas baru"><Copy size={16} />Salin</button>
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={() => setCutSel(photos.filter((p) => selIds.has(p.id) && p.kind === 'photo' && p.state !== 'delete_pending'))} title="Salinan baru dengan latar transparan (AI di perangkat)"><Scissors size={16} />Potong latar</button>
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={() => setMoveOpen(true)}><FolderInput size={16} />Folder…</button>
+            <button className="btn" disabled={!selIds.size || bulkBusy} onClick={openCreateAlbum}><QrCode size={16} />Album…</button>
+            <button className="btn danger" disabled={!selIds.size || bulkBusy} onClick={doBulkRemove}><Trash2 size={16} />Hapus</button>
+          </div>
+        </div>
+      )}
+
+      {showFilters && (
+        <div className="modal" onClick={() => setShowFilters(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <b>Saring galeri</b>
+            <p className="fs-section">Kelas</p>
+            <div className="row wrap">
+              <button className={`chip ${!clsF ? 'sel' : ''}`} onClick={() => setClsF('')}>Semua</button>
+              {classes.map((c) => <button key={c} className={`chip ${clsF === c ? 'sel' : ''}`} onClick={() => setClsF(c)}>{c}</button>)}
+            </div>
+            <p className="fs-section">Perangkat pengambil</p>
+            <div className="row wrap">
+              <button className={`chip ${!dev ? 'sel' : ''}`} onClick={() => setDev('')}>Semua</button>
+              {devices.map((d) => <button key={d.id} className={`chip ${dev === d.id ? 'sel' : ''}`} onClick={() => setDev(d.id)}>{d.label}</button>)}
+            </div>
+            <p className="fs-section">Tanda lokasi GPS</p>
+            <div className="row wrap">
+              <button className={`chip ${gpsF === '' ? 'sel' : ''}`} onClick={() => setGpsF('')}>Semua</button>
+              <button className={`chip ${gpsF === 'with' ? 'sel' : ''}`} onClick={() => setGpsF('with')}>Dengan lokasi ({gpsCount})</button>
+              <button className={`chip ${gpsF === 'without' ? 'sel' : ''}`} onClick={() => setGpsF('without')}>Tanpa lokasi</button>
+            </div>
+            <p className="hint">Tanda lokasi hanya tercatat pada foto yang diambil lewat kamera aplikasi (Rilis 18+) dengan izin lokasi aktif — tersimpan di perangkat ini, tidak diunggah.</p>
+            <p className="fs-section">Periode</p>
+            <div className="row wrap">
+              {PRESETS.map(([p, l]) => <button key={p} className={`chip ${preset === p ? 'sel' : ''}`} onClick={() => setPreset(p)}>{l}</button>)}
+            </div>
+            <p className="hint">Nama anak spesifik tinggal diketik di kotak pencarian.</p>
+            <button className="btn block" style={{ marginTop: 10 }} onClick={() => { setClsF(''); setDev(''); setGpsF(''); setPreset(''); }}>Reset saringan</button>
+            <button className="btn primary block" style={{ marginTop: 8 }} onClick={() => setShowFilters(false)}>Selesai ({sorted.length} item)</button>
+          </div>
+        </div>
+      )}
+
+      {showSort && (
+        <div className="modal" onClick={() => setShowSort(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <b>Urutkan</b>
+            {SORTS.map(([k, l]) => (
+              <button key={k} className="list-item" onClick={() => setSortKey(k)}>
+                <span style={{ flex: 1 }}>{l}</span>
+                {sortKey === k && <span className="chip sel">{sortDir === 'asc' ? '↑ naik' : '↓ turun'}</span>}
+              </button>
+            ))}
+            <button className="btn block" style={{ marginTop: 8 }} onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
+              Balik arah: {sortDir === 'asc' ? 'naik → turun' : 'turun → naik'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {bulkProject && (
+        <div className="modal" onClick={() => setBulkProject(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <b>Pindahkan {selIds.size} item ke project:</b>
+            <button className="list-item" onClick={() => applyBulkProject('')}><span style={{ flex: 1 }}>Tanpa project</span></button>
+            {projects.map((p) => (
+              <button key={p.id} className="list-item" onClick={() => applyBulkProject(p.name)}>
+                <span style={{ flex: 1 }}>{p.name}</span>
+              </button>
+            ))}
+            <button className="btn block" style={{ marginTop: 10 }} onClick={() => setBulkProject(false)}>Batal</button>
+          </div>
+        </div>
+      )}
+
+      {bulkClass && (
+        <div className="modal dlg-modal" onClick={() => setBulkClass(false)}>
+          <div className="sheet dlg" onClick={(e) => e.stopPropagation()}>
+            <b>Ubah kelas {selIds.size} item</b>
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="bcls">Kelas baru (kosongkan untuk menghapus kelas)</label>
+              <input id="bcls" className="input" value={bulkClassName} onChange={(e) => setBulkClassName(e.target.value)} placeholder="cth: 6B" />
+              <div className="row wrap" style={{ marginTop: 6 }}>
+                {classes.map((c) => <button key={c} className={`chip ${bulkClassName === c ? 'sel' : ''}`} onClick={() => setBulkClassName(c)}>{c}</button>)}
+              </div>
+            </div>
+            <div className="row">
+              <button className="btn primary" style={{ flex: 1 }} disabled={bulkBusy} onClick={applyBulkClass}>Terapkan</button>
+              <button className="btn" onClick={() => setBulkClass(false)}>Batal</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {newFolderOpen && (
+        <div className="modal dlg-modal" onClick={() => setNewFolderOpen(false)}>
+          <div className="sheet dlg" onClick={(e) => e.stopPropagation()}>
+            <b>Folder baru{curFolderRec ? ` di "${curFolderRec.name}"` : ' di akar'}</b>
+            <p className="hint">Folder membantu menata foto per kegiatan/kelas. Foto TIDAK disalin — hanya ditandai letaknya, dan bisa dipindah kapan saja.</p>
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="r22nfd">Nama folder (1–60 karakter)</label>
+              <input id="r22nfd" className="input" value={newFolderName} maxLength={60} autoFocus
+                onChange={(e) => setNewFolderName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void createFolderNow(); }}
+                placeholder="cth: Dokumentasi Kelas 6A" />
+            </div>
+            <div className="row">
+              <button className="btn primary" style={{ flex: 1 }} disabled={folderBusy || newFolderName.trim() === ''} onClick={() => void createFolderNow()}>{folderBusy ? 'Menyimpan…' : 'Buat folder'}</button>
+              <button className="btn" onClick={() => setNewFolderOpen(false)}>Batal</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {renFolder && (
+        <div className="modal dlg-modal" onClick={() => setRenFolder(null)}>
+          <div className="sheet dlg" onClick={(e) => e.stopPropagation()}>
+            <b>Ubah nama folder</b>
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="r22rfd">Nama baru (1–60 karakter)</label>
+              <input id="r22rfd" className="input" value={renName} maxLength={60} autoFocus
+                onChange={(e) => setRenName(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') void renameFolderNow(); }}
+                placeholder="nama folder" />
+            </div>
+            <div className="row">
+              <button className="btn primary" style={{ flex: 1 }} disabled={folderBusy || renName.trim() === ''} onClick={() => void renameFolderNow()}>{folderBusy ? 'Menyimpan…' : 'Simpan'}</button>
+              <button className="btn" onClick={() => setRenFolder(null)}>Batal</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {moveOpen && (
+        <div className="modal" onClick={() => setMoveOpen(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <b>Pindah {selIds.size} item ke folder</b>
+            <p className="hint">Hanya item berstatus Cloud yang bisa dipindah. Letak folder tersimpan di server dan tersinkron ke semua perangkat.</p>
+            <button className="list-item" disabled={moveBusy} onClick={() => void moveSel(null)}><span style={{ flex: 1 }}>— Keluar dari folder (galeri akar)</span></button>
+            {(folders ?? []).map((f) => (
+              <button key={f.id} className="list-item" disabled={moveBusy} onClick={() => void moveSel(f.id)}>
+                <Folder size={16} />
+                <span style={{ flex: 1 }}>{folderLabel(folders ?? [], f.id)}</span>
+              </button>
+            ))}
+            <button className="btn block" style={{ marginTop: 10 }} onClick={() => setMoveOpen(false)}>Batal</button>
+          </div>
+        </div>
+      )}
+
+      {showDensity && (
+        <div className="modal dlg-modal" onClick={() => setShowDensity(false)}>
+          <div className="sheet dlg" onClick={(e) => e.stopPropagation()}>
+            <b>Kepadatan kisi foto</b>
+            <p className="hint">Jumlah kolom pada tampilan kisi — berlaku di galeri maupun folder. Tersimpan di perangkat ini.</p>
+            <div className="row wrap" style={{ marginTop: 8 }}>
+              <button className={`chip ${colsSetting === 0 ? 'sel' : ''}`} onClick={() => setColsSetting(0)}>Otomatis</button>
+            </div>
+            <div className="fslider" style={{ marginTop: 10 }}>
+              <input type="range" min={3} max={16} step={1} disabled={colsSetting === 0}
+                value={colsSetting === 0 ? 6 : colsSetting}
+                onChange={(e) => setColsSetting(parseInt(e.target.value, 10) || 3)}
+                aria-label="Jumlah kolom kisi" />
+              <b className="fcolnum">{colsSetting === 0 ? 'oto' : colsSetting}</b>
+            </div>
+            <p className="hint">{colsSetting === 0 ? 'Otomatis: kolom mengikuti lebar layar (HP sekitar 3–4, PC sekitar 6–10).' : `${colsSetting} kolom — makin banyak kolom, makin kecil fotonya.`}</p>
+            <button className="btn primary block" style={{ marginTop: 10 }} onClick={() => setShowDensity(false)}>Selesai</button>
+          </div>
+        </div>
+      )}
+
+      {clip && !selMode && (
+        <div className="r23-clipchip" role="status" aria-label="Papan salin">
+          <ClipboardPaste size={17} aria-hidden="true" />
+          <span className="r23-clipinfo">
+            <b>{clip.length} item di papan salin</b>
+            <span className="r23-clipdest">{pasteBusy ? 'Menyalin…' : 'Tempel ke: ' + (gmode === 'folder' && curFolderRec ? curFolderRec.name : 'galeri akar')}</span>
+          </span>
+          <button className="btn primary" onClick={() => void pasteClip()} disabled={pasteBusy}>Tempel</button>
+          <button className="icon-btn" onClick={() => setClip(null)} disabled={pasteBusy} aria-label="Kosongkan papan salin" title="Kosongkan papan salin"><X size={15} /></button>
+        </div>
+      )}
+      {drag && (
+        <div className="r23-dragghost" aria-hidden="true"
+          ref={(el) => {
+            ghostRef.current = el;
+            const d = dragRef.current;
+            if (el && d) el.style.transform = ghostPos(d);
+          }}>
+          <Grip size={15} />
+          <span>{drag.count} item</span>
+        </div>
+      )}
+      {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctxItems(ctx.p)} onClose={() => setCtx(null)} />}
+      {showSys && <SystemInfoModal onClose={() => setShowSys(false)} />}
+      {showAlbums && <AlbumsModal onClose={() => setShowAlbums(false)} />}
+      {albumSel && <CreateAlbumModal ready={albumSel.ready} skipped={albumSel.skipped} audio={albumSel.audio}
+        onClose={() => setAlbumSel(null)}
+        onDone={() => { setAlbumSel(null); exitSel(); }} />}
+      {showRec && <AudioRecorder account={account} activityName={settings.activityName}
+        onClose={() => setShowRec(false)}
+        onSaved={(r) => { setShowRec(false); go('review', r.id); }} />}
+      {cutSel && <CutoutModal list={cutSel} onClose={() => setCutSel(null)} onFinished={() => { setCutSel(null); exitSel(); }} />}
+      {sel && <Detail p={sel} folderName={sel.folderId ? folders?.find((x) => x.id === sel.folderId)?.name : undefined} onClose={() => setOpen(null)} onEdit={() => { setOpen(null); go('review', sel.id); }}
+        ocrEntry={ocrIdx.get(sel.id)} onSaveOcr={(t) => saveOcrText(sel, t)} onDeleteOcr={() => deleteOcrText(sel)} />}
+    </div>
+  );
+}

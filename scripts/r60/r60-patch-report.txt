@@ -1,0 +1,86 @@
+== R60 PATCHER — batch 5 staf: dual pane galeri (PC/tablet mendatar) ==
+Root: /opt/fcam-rebuilt (deteksi ROBUST via lokasi skrip (/opt/fcam-rebuilt/scripts/r60))
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 5 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 50 berkas ==
+[OK] GUARD lolos (50 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/dualpane.ts -> belum ada (create) -> pasang
+  src/lib/settings.ts -> BASIS R59 (ea49765a8671c32d) -> backup .r60 lalu timpa
+  src/screens/GalleryScreen.tsx -> BASIS R59 (53aae62702e5b5c7) -> backup .r60 lalu timpa
+  src/styles/app.css -> BASIS R59 (22d836d5d73b5025) -> backup .r60 lalu timpa
+  tests/dualpane.test.ts -> belum ada (create) -> pasang
+
+Jeda 3 detik (R60_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [PASANG] src/lib/dualpane.ts (1815B, sha16 84bab2d6b56bf522) — BARU — ambang dual pane (DUAL_PANE_MIN_PX 960 = breakpoint PC) + dualPaneActive murni + useDualPane (matchMedia real-time, aman tanpa window)
+  [BACKUP] src/lib/settings.ts -> .r60 (keep-first)
+  [PASANG] src/lib/settings.ts (12439B, sha16 ff9b091328720bf1) — MODIF — APP_VERSION 2.57 -> 2.58
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r60 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (184715B, sha16 778efd22a6830aa9) — MODIF — dual pane: root .screen.dp-open saat lebar ≥960px + item terbuka, Detail kelas .modal.dp (panel kanan), Cell/Row/DetailRow prop active (sorot .dp-on + scrollIntoView), klik kartu lain = panel berganti tanpa tutup
+  [BACKUP] src/styles/app.css -> .r60 (keep-first)
+  [PASANG] src/styles/app.css (74747B, sha16 09bc3f141626c748) — MODIF — @media ≥960px: --dp-w clamp(340px,36vw,520px), .screen.dp-open padding-kanan, .modal.dp panel menempel (garis + bayangan + dpIn), .sheet penuh tinggi, clipchip digeser, penanda .dp-on (cell/tr/drow)
+  [PASANG] tests/dualpane.test.ts (1776B, sha16 b146c5928f3b10e0) — BARU — 10 uji: dualPaneActive 7 keadaan (HP/tablet tegak/batas 959-960/iPad mendatar/PC/jaring 0) + ambang & query konsisten app.css
+
+== LANGKAH 4: vitest (192 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (192 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R60) ==
+[OK] bundel pasca-build byte-identik dgn referensi R60 — deterministik terbukti.
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-M_9RSWqR.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.58
+  [OK] GET /api/system/status (status 200)
+  [OK] GET /api/folders tanpa sesi (401) — rute folder R22+R59 (status 401)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R60 ==
+Terpasang : 5 file
+Skip      : 0 file (sudah versi R60)
+Migrasi   : TIDAK ADA (R60 murni klien — nol perubahan skema/server)
+STATUS: SUKSES — dual pane galeri terpasang & terdeploy.
+
+Uji manual R60 (laptop + HP + tablet bila ada):
+  1. PC/LEPTOP (jendela >=960px): buka Galeri -> klik sebuah foto ->
+     Detail kini muncul sebagai PANEL KANAN yang menempel (bukan kartu
+     di tengah). Kisi galeri di kiri TETAP terlihat dan hidup.
+  2. KLIK KARTU LAIN di kisi -> isi panel kanan LANGSUNG berganti
+     (tanpa tutup-buka). Kartu yang sedang terbuka disorot bingkai
+     aksen. Panah ‹ › di kepala panel (atau usap) tetap navigasi
+     antar item; tombol × menutup panel.
+  3. TABLET: putar mendatar (>=1024px) -> dual pane aktif; putar
+     kembali tegak (<960px) -> otomatis kembali modal penuh, TANPA
+     reload. Uji juga seret sudut jendela PC melewati batas 960px.
+  4. MODE TABEL & RINCIAN juga dual pane: baris yang terbuka disorot
+     dan ikut digulir agar terlihat saat navigasi panah.
+  5. HP (lebar <960px): TIDAK ADA perubahan — Detail tetap layar penuh;
+     Quick Look (tahan 0,4 dtk), mode pilih-banyak, seret-tarik,
+     papan salin — semuanya tetap normal.
+  6. Regresi: editor foto/video dari panel kanan, bagikan, pindah
+     folder (panel tetap hidup), catatan folder R59, lencana WebM +
+     Konversi MP4 R58, Ruang Kendali + Mode Remote, admin memuat
+     versi 2.58.
+
+Selesai: 2026-10-29T02:26:23.737Z (exit 0)

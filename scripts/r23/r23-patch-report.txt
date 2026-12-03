@@ -1,0 +1,40 @@
+========================================================================
+R23 PATCHER - Salin/tempel fisik (sisi worker)
+========================================================================
+  ROOT          : /opt/fcam-rebuilt
+  side copy     : 13141a06
+  index.ts      : 2d53bc25
+========================================================================
+[1] GERBANG PRA-STATE
+  worker/src/index.ts : basis
+  worker/src/photocopy.ts : basis
+Pra-state LOLOS (index basis / photocopy basis)
+========================================================================
+[2] PATCH (R23 tidak butuh migrasi D1 - skema tidak berubah)
+  worker/src/photocopy.ts -> R23  (cadangan .r23bak, hash pasca 13141a06)
+  worker/src/index.ts -> R23  (cadangan .r23bak, hash pasca 9a403a15)
+  index.ts pasca-tambal: hash OK (9a403a15)
+  berubah run ini: worker/src/photocopy.ts, worker/src/index.ts
+========================================================================
+[3] BUILD
+  npm run build OK (log r23-build.log)
+========================================================================
+[4] DEPLOY
+  npx wrangler deploy OK (log r23-deploy.log)
+========================================================================
+[5] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                          -> 200  OK
+  GET  /api/share/ping            -> OK (r17.3)
+  POST /api/uploads/reserve        -> 403  OK (terlindungi)
+  GET  /api/folders               -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy           -> 403  OK (rute salin hidup + terlindungi)
+========================================================================
+[6] VERDICT
+  hash photocopy.ts : 13141a06258904417ad8c83f97fd4e695386ab1b7de4f34d02771d148f507e71
+  hash index.ts     : 9a403a1548c9ebf6e5021af7d3381951d0e1d29c337fc34876d82119ee97bee8
+  pra-state : index basis / photocopy basis
+  asap      : semua OK
+VERDICT: SUKSES - R23 WORKER TERPASANG & TERDEPLOY
+Lanjut: blok 2 klien R23 (salin/tempel UI + tarik-lepas antar folder).
+exit=0

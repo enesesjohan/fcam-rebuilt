@@ -1,0 +1,137 @@
+== R84 PATCHER: higien PWA == 2026-11-17T09:57:43.279Z ==
+BASIS: /opt/fcam-rebuilt
+
+== [1] gerbang ==
+  gerbang OK · node v22.23.3
+
+== [2] GUARD (tri-state) ==
+  vitest.config.ts: tak ada -> PASANG (berkas baru)
+  src/lib/settings.ts: R83 dikenali -> PASANG
+  package.json: R83 dikenali -> PASANG
+
+== [3] pasang ==
+  settings.ts 2.80 -> 2.81 OK (cadangan: scripts/patch-backups/src/lib/settings.ts.r84)
+  package.json 2.80.0 -> 2.81.0 OK (cadangan: scripts/patch-backups/package.json.r84)
+  vitest.config.ts BARU terpasang (lingkup uji permanen)
+
+== [4] konsolidasi cadangan -> scripts/patch-backups/ ==
+  ditemukan 369 berkas cadangan di pohon source + akar
+  berkas: 369 dipindah · 0 gerakan tersisa diselesaikan · 0 dup
+  direktori akar: .r18bak, .r18bbak, .r19bak, .r81pre, .t9pre, .t10pre, .t11pre dipindah
+  pohon source + akar BERSIH dari berkas cadangan
+  MANIFEST ditulis: scripts/patch-backups/MANIFEST-R84.txt
+
+== [5] vitest (POLOS — npx vitest run, tanpa flag; lingkup dari config) ==
+
+ RUN  v2.1.9 /opt/fcam-rebuilt
+
+ ✓ tests/kbd.test.ts (27 tests) 168ms
+ ✓ tests/native-cam.test.ts (33 tests) 1043ms
+   ✓ R76 nativeReadFile (plugin palsu) > berkas 2,5 MB dirakit utuh jadi Blob video/mp4 + progres sampai 100 795ms
+ ✓ tests/superadmin.test.ts (23 tests) 75ms
+ ✓ tests/gate.test.ts (23 tests) 65ms
+ ✓ tests/livewatch.test.ts (24 tests) 66ms
+ ✓ tests/perf.test.ts (28 tests) 61ms
+ ✓ tests/pinchzoom.test.ts (19 tests) 58ms
+ ✓ tests/shared.test.ts (15 tests) 124ms
+ ✓ tests/webm2mp4.test.ts (15 tests) 58ms
+ ✓ tests/search.test.ts (19 tests) 94ms
+stdout | tests/r78-bench.test.ts > R78 benchmark data galeri > listPhotos-like sort + filter galeri
+  listPhotos (getAll + sort desc)                n=  1000       1.12 ms/putaran  1.120 ms/1000 foto
+  photoMatches filter kelas                      n=  1000       1.35 ms/putaran  1.347 ms/1000 foto
+  photoMatches cari teks (edit distance)         n=  1000     133.57 ms/putaran  133.572 ms/1000 foto
+  photoMatches cari teks R78 (jalur cepat)       n=  1000      34.11 ms/putaran  34.111 ms/1000 foto
+  build indeks R78 (sekali per daftar)           n=  1000      82.06 ms/putaran  82.063 ms/1000 foto
+  sortPhotos util                                n=  1000       2.23 ms/putaran  2.226 ms/1000 foto
+  listPhotos (getAll + sort desc)                n=  5000       3.03 ms/putaran  0.605 ms/1000 foto
+  photoMatches filter kelas                      n=  5000       4.02 ms/putaran  0.805 ms/1000 foto
+  photoMatches cari teks (edit distance)         n=  5000     153.60 ms/putaran  30.721 ms/1000 foto
+  photoMatches cari teks R78 (jalur cepat)       n=  5000      21.88 ms/putaran  4.376 ms/1000 foto
+  build indeks R78 (sekali per daftar)           n=  5000     197.01 ms/putaran  39.402 ms/1000 foto
+  sortPhotos util                                n=  5000       1.07 ms/putaran  0.214 ms/1000 foto
+  listPhotos (getAll + sort desc)                n= 10000       2.59 ms/putaran  0.259 ms/1000 foto
+  photoMatches filter kelas                      n= 10000       2.14 ms/putaran  0.214 ms/1000 foto
+  photoMatches cari teks (edit distance)         n= 10000     238.59 ms/putaran  23.859 ms/1000 foto
+  photoMatches cari teks R78 (jalur cepat)       n= 10000      51.76 ms/putaran  5.176 ms/1000 foto
+  build indeks R78 (sekali per daftar)           n= 10000     257.12 ms/putaran  25.712 ms/1000 foto
+  sortPhotos util                                n= 10000       1.98 ms/putaran  0.198 ms/1000 foto
+
+ ✓ tests/r78-bench.test.ts (1 test) 3163ms
+   ✓ R78 benchmark data galeri > listPhotos-like sort + filter galeri 3157ms
+ ✓ tests/r78-searchfast.test.ts (3 tests) 1572ms
+   ✓ R78: ekuivalensi pencarian cepat vs lama > keputusan filter identik pada 400 foto acak × 7 kueri 1519ms
+ ✓ tests/camera-quality.test.ts (16 tests) 41ms
+ ✓ tests/waveform.test.ts (14 tests) 86ms
+ ✓ tests/orient.test.ts (14 tests) 37ms
+ ✓ tests/nativefeel.test.ts (8 tests) 50ms
+ ✓ tests/r81-chunk.test.ts (11 tests) 40ms
+ ✓ tests/merge.test.ts (9 tests) 32ms
+ ✓ tests/livecast.test.ts (15 tests) 42ms
+ ✓ tests/native-origin.test.ts (9 tests) 48ms
+ ✓ tests/native-api.test.ts (6 tests) 51ms
+ ✓ tests/toast.test.ts (8 tests) 81ms
+ ✓ tests/compression.test.ts (9 tests) 36ms
+ ✓ tests/bulk.test.ts (5 tests) 31ms
+ ✓ tests/dualpane.test.ts (11 tests) 62ms
+ ✓ tests/video.test.ts (6 tests) 34ms
+ ✓ tests/r78-editdist.test.ts (3 tests) 922ms
+   ✓ R78: editDistance berpita ekuivalen DP penuh > semua pasangan kata len 0..3 × max 0..3 912ms
+ ✓ tests/seq.test.ts (7 tests) 85ms
+ ✓ tests/projects.test.ts (3 tests) 67ms
+ ✓ tests/childlist.test.ts (6 tests) 41ms
+ ✓ tests/quicklook.test.ts (9 tests) 33ms
+ ✓ tests/native.test.ts (4 tests) 20ms
+ ✓ tests/foldernote.test.ts (8 tests) 37ms
+ ✓ tests/recorder.test.ts (5 tests) 22ms
+ ✓ tests/frameName.test.ts (4 tests) 33ms
+ ✓ tests/branding.test.ts (5 tests) 26ms
+ ✓ tests/share.test.ts (4 tests) 17ms
+
+ Test Files  37 passed (37)
+      Tests  429 passed (429)
+   Start at  16:57:51
+   Duration  57.04s (transform 3.89s, setup 0ms, collect 6.90s, tests 8.52s, environment 35ms, prepare 14.81s)
+
+  UJI LULUS: Test Files  37 passed (37) | Tests  429 passed (429)
+
+== [6] build (npm run build) ==
+✓ 1671 modules transformed.
+✓ built in 29.07s
+  BUILD OK
+
+== [7] deploy (wrangler deploy) ==
+Total Upload: 222.06 KiB / gzip: 52.93 KiB
+Uploaded sekolah-lens-v2 (11.71 sec)
+Deployed sekolah-lens-v2 triggers (3.96 sec)
+  https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  schedule: 43 20 * * *
+Current Version ID: 72e00d81-f1c4-4f2d-a479-d42c8eb22041
+  DEPLOY OK: 72e00d81-f1c4-4f2d-a479-d42c8eb22041
+
+== [8] asap produksi ==
+  base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / (halaman)
+  [OK] GET /assets/main-KHCzvNML.js + immutable
+  [CATATAN] GET bundel LAMA main-B-wlj0FB.js (sejarah immutable utuh) tak sesuai (status 404)
+  [OK] GET /sw.js (v18)
+  [OK] GET /api/branding/manifest (dinamis + maskable)
+  [OK] GET /api/branding/icon (PNG)
+  [OK] GET /admin
+  [OK] GET /api/system/status
+  [OK] GET /api/live/signal 401 (regresi R53)
+  [OK] POST /api/uploads/reserve 401/403 (regresi R81)
+  [OK] manifest statis tetap hilang (404)
+  [CATATAN] asap: 1 titik tak sesuai (deploy tetap exit 0)
+
+================ RINGKASAN BLOK-R84 (salin semuanya ke chat) ================
+BASIS      : /opt/fcam-rebuilt
+PASANG     : vitest.config.ts=BARU · settings.ts=PASANG · package.json=PASANG
+KONSOLIDASI: 369 berkas dipindah · 0 diselesaikan · 0 dup · direktori akar: .r18bak,.r18bbak,.r19bak,.r81pre,.t9pre,.t10pre,.t11pre (-> scripts/patch-backups/, lihat MANIFEST-R84.txt)
+UJI        : Test Files  37 passed (37) | Tests  429 passed (429)
+BUILD      : OK
+DEPLOY     : 72e00d81-f1c4-4f2d-a479-d42c8eb22041
+BUNDLE     : assets/main-KHCzvNML.js (versi 2.81)
+ASAP       : 1 catatan (0 = semuanya lolos)
+CATATAN LLM-PCMED: cadangan .rNN/.tNpre kini di scripts/patch-backups/ — jalur rollback lama (.r81pre/.t9pre/…) BERUBAH ALAMAT. Tidak ada perubahan manifest/ikon/SW/scope.
+LOG        : /tmp/r84-test.log · /tmp/r84-build.log · /tmp/r84-deploy.log
+============================================================================

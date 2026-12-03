@@ -1,0 +1,488 @@
+== PULL-R76: kemas kondisi pasca-R76 (2026-11-02T22:37:13Z) ==
+
+== [D1] src/lib + camera + screens + components (non-backup) ==
+a4export.ts albums.ts api.ts audiostudio.ts blobstore.ts branding.ts bulk.ts collage.ts compression.ts copyclip.ts csv.ts cutout.ts db.ts denoise.ts devicegate.ts deviceinfo.ts devicelock.ts dualpane.ts folders.ts frameName.ts heic.ts hooks.ts kbd.ts kolase.ts livecast.ts livewatch.ts localclean.ts merge.ts moments.ts nativecam.ts nativefeel.ts native.ts ocrcorpus.ts ocr.ts orient.ts perf.ts phash.ts photoeditor.ts photos.ts pinchzoom.ts precaphist.ts print.ts pwa.ts qr.ts quicklook.ts search.ts semantic.ts seq.ts settings.ts share.ts slabels.ts sstats.ts superadmin.ts sync.ts toast.ts types.ts update.ts vendor videoeditor.ts videostudio.ts waveform.ts zip.ts 
+promode.ts recorder.ts useCamera.ts 
+AuthScreen.tsx CameraScreen.tsx ControlRoomScreen.tsx GalleryScreen.tsx ListsScreen.tsx ReviewScreen.tsx SettingsScreen.tsx 
+A4ExportDialog.tsx AudioRecorder.tsx Bar.tsx BottomNav.tsx BottomNav.tsx.ui1 ContextMenu.tsx Dialog.tsx FrameStrip.tsx InfoDot.tsx KolaseMaker.tsx LockScreen.tsx PhotoEditor.tsx PreCapForm.tsx Sidebar.tsx Sidebar.tsx.ui1 SystemInfoModal.tsx Toaster.tsx VideoEditor.tsx VirtualGrid.tsx 
+-- skala useCamera (vs backup .r75/.r76):
+       793 /opt/fcam-rebuilt/src/camera/useCamera.ts
+       411 /opt/fcam-rebuilt/src/camera/useCamera.ts.r40
+       415 /opt/fcam-rebuilt/src/camera/useCamera.ts.r56
+       434 /opt/fcam-rebuilt/src/camera/useCamera.ts.r69
+       444 /opt/fcam-rebuilt/src/camera/useCamera.ts.r75
+       542 /opt/fcam-rebuilt/src/camera/useCamera.ts.r76
+      3039 total
+
+== [D2] rute status/session/storage vs health di kode ==
+/opt/fcam-rebuilt/worker/src/data.ts:61:  route('GET', '/api/health', async () => json({ ok: true })),
+  (kosong = rute itu memang tidak ada lagi; tarball akan memastikan)
+
+== [D3] ringkas r56-r76 (kepala patcher = narasi round) ==
+r56 r57 r58 r59 r60 r61 r62 r63 r64 r65 r65rec r66 r67 r68 r69 r70 r71 r72 r74 r74b r75 r76 
+---- r56 (452K, 12 berkas)
+  [patcher] r56_patch.mjs:
+    // ============================================================================
+    // R56 PATCHER — ANTARMUKA DIRAPIKAN + MODE REKAM SUARA + WAVE FORM — KLIEN MURNI
+    // BARU   : src/lib/waveform.ts           (WaveMeter: analyser 512, ±30fps,
+    //                                        sampleBars murni + kelas gambar)
+    // BARU   : tests/waveform.test.ts        (8 uji helper murni)
+    // MODIF  : src/components/PhotoEditor.tsx (PUTAR & BALIK jadi ikon-saja
+    //                                        + warisan patch-UI: pe-grid2 2 kolom
+    //                                        + ResizeObserver perbaikan tampil)
+    // MODIF  : src/components/VideoEditor.tsx (PUTAR & BALIK jadi ikon-saja)
+    // MODIF  : src/screens/GalleryScreen.tsx  (tombol Cari pindah ke samping judul
+    //                                        "Galeri" (toggle); ikon mic/info/unduh
+  [laporan] r56-patch-report.txt (ekor):
+         kamera hidup OTOMATIS.
+      5. REKAM VIDEO: mode VIDEO -> rana -> pil wave form amber bergerak di
+         bawah pratinjau selama merekam (bila mikrofon diizinkan).
+      6. Regresi: Mode Remote + Ruang Kendali tetap jalan (R54/R55).
+    
+    Selesai: 2026-10-28T10:08:27.853Z (exit 0)
+---- r57 (460K, 11 berkas)
+  [patcher] r57_patch.mjs:
+    // ============================================================================
+    // R57 PATCHER — UI RINGKAS MASUKAN STAF + METER PUNCAK + GELOMBANG TIMELINE
+    // SEMUA berkas type "modify" (tidak ada berkas baru — R57 di atas R56):
+    // MODIF: src/screens/GalleryScreen.tsx  (kartu folder MENDATAR: nama+jumlah
+    //       item di kanan ikon, elipsis, label "item"; tombol folder (baru/
+    //       bagikan/ubah/hapus) jadi IKON-SAJA; modal Detail diringkas: nama file
+    //       paling atas + tombol info (i) utk rincian; editor+unduh 2 kolom utk
+    //       foto; alat video (tag/potong/sunting/suara/bersihkan) jadi STRIP IKON
+    //       akordeon; panah ‹› + USAP kiri/kanan antar item; menu Sunting video
+    //       disembunyikan bila perangkat tak sanggup H.264)
+    // MODIF: src/screens/CameraScreen.tsx  (rekam video: wave form pil diganti
+  [laporan] r57-patch-report.txt (ekor):
+         menu Sunting video TIDAK MUNCUL sama sekali (tanpa pesan error);
+         Potong video tetap tersedia.
+      8. SUNTING FOTO/VIDEO: baris simpan kini 3 IKON (Save / mata / ulang).
+      9. Regresi: Mode Remote + Ruang Kendali + mic-matikan-kamera (R54-R56).
+    
+    Selesai: 2026-10-28T23:19:56.901Z (exit 0)
+---- r58 (360K, 7 berkas)
+  [patcher] r58_patch.mjs:
+    // ============================================================================
+    // R58 PATCHER — PERBAIKAN VIDEO IPHONE: LENCANA FORMAT + KONVERSI WEBM->MP4
+    // MODIF: src/lib/videoeditor.ts        (+videoFormatOf/webmHint/convertVideoToMp4
+    //        — konversi = pipeline editor video TANPA edit (rencana identitas):
+    //        H.264 + AAC + muxer MP4; editorVideoFilename/saveEditedVideo +suffix)
+    // MODIF: src/screens/GalleryScreen.tsx (lencana WebM di grid/tabel; lencana
+    //        MP4/WebM + catatan amber di Detail; tombol Konversi di strip alat;
+    //        panel konversi dgn progres + perkiraan ukuran + batas jujur)
+    // MODIF: src/styles/app.css            (.vfmt lencana + .webm-note catatan)
+    // MODIF: src/lib/settings.ts           (2.55 -> 2.56)
+    // BARU : tests/webm2mp4.test.ts        (15 uji helper murni)
+  [laporan] r58-patch-report.txt (ekor):
+         di Android lama bisa WebM (fallback) tapi kini ada lencana + jalur
+         konversi.
+      6. Regresi: Sunting video R57, Potong video, Editor foto, antre unggah,
+         Ruang Kendali + Mode Remote.
+    
+    Selesai: 2026-10-29T00:35:17.811Z (exit 0)
+---- r59 (456K, 14 berkas)
+  [patcher] r59_patch.mjs:
+    // ============================================================================
+    // R59 PATCHER — BATCH 4 STAF: QUICK LOOK + CATATAN FOLDER
+    // FITUR A: Quick Look — TAHAN kartu foto di kisi galeri ±0,4 dtk -> pratinjau
+    //   besar (nama + tanggal, lepas jari = tutup); tahan sampai ±1 dtk -> menu
+    //   konteks (kini bisa juga di iPhone, dulu hanya klik kanan PC/Android).
+    //   Mouse tak berubah (klik = Detail, klik kanan = menu). Mode seret &
+    //   pilih-banyak tak terganggu.
+    // FITUR B: Catatan folder — teks pengingat per folder (maks 280) tersimpan di
+    //   server (D1 kolom folders.note, migrasi 0017), tampil di galeri semua
+    //   perangkat: strip di bawah remah folder + tombol sticky-note + penanda di
+    //   kartu/baris folder + dialog sunting (Simpan/Hapus).
+  [laporan] r59-patch-report.txt (ekor):
+         perlu). Log aktivitas lembaga (admin) mencatat "Ubah catatan folder".
+      6. Regresi: buat/ubah nama/hapus folder, pindah foto (pilih + Folder...),
+         seret-tarik ke folder, bagikan folder, R58 (lencana WebM + Konversi
+         MP4), Detail foto/video, Ruang Kendali + Mode Remote.
+    
+    Selesai: 2026-10-29T01:46:37.121Z (exit 0)
+---- r60 (352K, 7 berkas)
+  [patcher] r60_patch.mjs:
+    // ============================================================================
+    // R60 PATCHER — BATCH 5 STAF: DUAL PANE GALERI (PC / TABLET MENDATAR)
+    // FITUR: Di layar lebar (>=960px = breakpoint PC aplikasi), Detail foto jadi
+    //   PANEL KANAN yang menempel (bukan kartu di tengah): kisi/daftar galeri di
+    //   kiri TETAP HIDUP — klik kartu lain = item di panel kanan langsung
+    //   berganti tanpa buka-tutup; panah < > + usap tetap navigasi; kartu/baris
+    //   yang sedang terbuka disorot (.dp-on) dan dijaga terlihat.
+    //   HP & tablet tegak (<960px) TAK BERUBAH SAMA SEKALI (modal penuh seperti
+    //   biasa). Panel muncul/hilang otomatis saat jendela diubah / tablet diputar
+    //   (matchMedia real-time, tanpa reload).
+    // BERKAS: 5 (3 modify + 2 create; create = dualpane.ts + dualpane.test.ts)
+  [laporan] r60-patch-report.txt (ekor):
+      6. Regresi: editor foto/video dari panel kanan, bagikan, pindah
+         folder (panel tetap hidup), catatan folder R59, lencana WebM +
+         Konversi MP4 R58, Ruang Kendali + Mode Remote, admin memuat
+         versi 2.58.
+    
+    Selesai: 2026-10-29T02:26:23.737Z (exit 0)
+---- r61 (472K, 13 berkas)
+  [patcher] r61_patch.mjs:
+    // ============================================================================
+    // R61 PATCHER — BATCH 6a: RASA NATIVE + ZOOM GESTURAL MEDIA DI DETAIL
+    // FITUR (2 permintaan user, analisa & konsep disetujui):
+    //   (1) PINCH BROWSER DIMATIKAN di level UI/UX — aplikasi terasa native:
+    //       meta viewport maximum-scale=1 + CSS html/body touch-action pan-x/pan-y
+    //       (gulir tetap jalan; cubitan & ketuk-dua-kali browser MATI, iOS 13+ patuh)
+    //       + sabuk pengaman event gesturestart/gesturechange Safari (iOS mode
+    //       browser) + ctrl/cmd-roda desktop (src/lib/nativefeel.ts, dipasang
+    //       sekali di main.tsx) + overscroll-behavior contain (matikan efek
+    //       karet & pull-to-refresh).
+    //   (2) ZOOM MEDIA DI DETAIL: cubitan 2 jari (pinch), geser 1 jari SAAT zoom,
+  [laporan] r61-patch-report.txt (ekor):
+      6. AUDIO: tidak ada tombol zoom (memutar suara) — memang disengaja.
+      7. Regresi: dual pane R60 (klik kartu lain di kiri = panel berganti),
+         editor foto/video, catatan folder, WebM->MP4, Ruang Kendali, admin
+         memuat versi 2.59.
+    
+    Selesai: 2026-10-29T03:43:25.414Z (exit 0)
+---- r62 (200K, 7 berkas)
+  [patcher] r62_patch.mjs:
+    // ============================================================================
+    // R62 PATCHER — BATCH 6b: KEYBOARD DALAM APLIKASI (FITUR 5/5)
+    // FITUR (permintaan user, analisa & konsep disetujui):
+    //   Keyboard bawaan Android menyusutkan viewport saat muncul -> seluruh UI
+    //   bergeser/loncat saat mengetik. Solusi: semua kolom isian diberi
+    //   inputmode="none" (keyboard OS tidak muncul) + papan tombol sendiri yang
+    //   MELAYANG DI ATAS layar (position:fixed, z 90) -> viewport NOL perubahan;
+    //   UI diam sempurna selama mengetik — rasa aplikasi terpasang.
+    // LINGKUP & KEPUTUSAN:
+    //   - Hanya perangkat sentuh (pointer: coarse = HP/tablet). PC/laptop tetap
+    //     keyboard fisik — nol perubahan di desktop (ketikan bluetooth di HP
+  [laporan] r62-patch-report.txt (ekor):
+      7. PC: keyboard fisik tetap normal, papan TIDAK muncul. Admin
+         (Ruang Kendali) sengaja TIDAK dipasangi papan.
+      8. Regresi: pinch halaman mati & zoom media Detail (R61), dual pane
+         R60, Quick Look R59; admin memuat versi 2.60.
+    
+    Selesai: 2026-10-29T04:08:50.015Z (exit 0)
+---- r63 (604K, 22 berkas)
+  [patcher] r63_patch.mjs:
+    // ============================================================================
+    // R63 PATCHER — BATCH 6c: GERBANG PERANGKAT (FITUR 3/5)
+    // FITUR (permintaan user; 6 jawaban desain final terserap):
+    //   Perangkat BARU wajib selesai diatur — nama perangkat sah (aturan panjang
+    //   DIRAHASIAKAN: hidup hanya di worker/src/gate.ts, tak pernah muncul di
+    //   respons/UI) + aplikasi (PWA) terpasang — sebelum boleh MENULIS
+    //   (unggah/ubah/hapus/PIN/folder/shutter/live). Selama belum: MODE TERBATAS =
+    //   galeri thumbnail KABUR + semua rute tulis 403 device_gate (worker-side)
+    //   + sesi tamu berbatas 3 MENIT (jawaban #2) — lewat waktu = 401
+    //   gate_expired & dikeluarkan otomatis. Berlaku SEMUA perangkat (jawaban #1:
+    //   bukan hanya layar sentuh — laptop/PC juga). Perangkat LAMA dikecualikan
+  [laporan] r63-patch-report.txt (ekor):
+         TIDAK BISA memasang PWA => selalu mode terbatas (gunakan Chrome/Edge).
+      8. Regresi: keyboard dalam aplikasi R62 (ketik nama perangkat => papan
+         aplikasi muncul, viewport diam), pinch R61, dual pane R60, admin
+         memuat versi 2.61.
+    
+    Selesai: 2026-10-29T05:00:46.344Z (exit 0)
+---- r64 (284K, 14 berkas)
+  [patcher] r64_patch.mjs:
+    // ============================================================================
+    // R64 PATCHER — BATCH 6d: SUPER ADMIN LINTAS WORKSPACE (FITUR 4/5 — TERAKHIR)
+    // FITUR (permintaan user; jawaban desain #5 copy scope EVERYTHING + #6 SATU
+    //   akun super admin):
+    //   SATU akun super admin (kolom admins.super, D1 0019, dipromosikan lewat
+    //   scripts/make-super-admin.mjs BARU — akun lain otomatis jadi admin biasa)
+    //   dapat: (a) MEMBUKA tab Media di /admin — melihat daftar media SEMUA
+    //   workspace (grid thumbnail + filter folder + penampil media asli:
+    //   foto/video dgn Range/audio), dan (b) MENYALIN berkas LINTAS WORKSPACE
+    //   scope EVERYTHING — semua jenis (foto/video/audio) + seluruh metadata
+    //   (anak/kelas/project/catatan/nama bersama/nama file/waktu ambil) ikut;
+  [laporan] r64-patch-report.txt (ekor):
+      6. BATAS: >10 berkas / >250 MB => ditolak dgn pesan; kuota tujuan
+         kurang => 413 dgn nama workspace.
+      7. Regresi: gerbang R63 (mode terbatas), keyboard R62, pinch R61,
+         dual pane R60, admin memuat versi 2.62.
+    
+    Selesai: 2026-10-29T05:38:51.322Z (exit 0)
+---- r65 (372K, 9 berkas)
+  [patcher] r65_patch.mjs:
+    // ============================================================================
+    // R65 PATCHER — KUNCI ORIENTASI GALERI (HP/tablet mendatar) — KLIEN MURNI
+    // BARU   : src/lib/orient.ts              (query (orientation: landscape)
+    //                                         and (pointer: coarse) + helper murni
+    //                                         + useGalleryLock — pola dualpane R60)
+    // BARU   : tests/orient.test.ts           (8 uji helper murni)
+    // MODIF  : src/screens/GalleryScreen.tsx  (kartu "putar ke tegak" sbg overlay
+    //                                         z-85 — state galeri UTUH, tak dibongkar)
+    // MODIF  : src/components/BottomNav.tsx   (lencana gembok tombol Galeri saat
+    //                                         perangkat sentuh mendatar)
+    // MODIF  : src/components/Sidebar.tsx     (lencana gembok item Galeri — tablet
+  [laporan] r65-patch-report.txt (ekor):
+         sidebar juga berlencana gembok; diketuk -> kartu muncul.
+    
+    Rollback: pulihkan .r65 (cp file.r65 file), hapus src/lib/orient.ts +
+    tests/orient.test.ts, lalu npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-10-30T01:39:25.254Z (exit 0)
+---- r65rec (12K, 1 berkas)
+  [laporan] r65rec-report.txt (ekor):
+    URL-2        : https://n.uguu.se/SOvCKsmc.tgz (roundtrip OK)
+    Tarball lokal: /tmp/r65rec/fcam-basis-post-r64.tgz (utk unggah ulang bila mirror mati - jalankan ulang blok ini)
+    
+    PENTING: selain ringkasan di atas, ceritakan ulang di chat APA yang
+    seharusnya dikerjakan R65 (fitur/perbaikan yang diminta di sesi
+    sebelumnya) - konteks itu hilang bersama rollback sandbox.
+---- r66 (148K, 4 berkas)
+  [patcher] r66_patch.mjs:
+    // ============================================================================
+    // R66 PATCHER — LANSKAP KAMERA RAPI (HP/tablet mendatar <960px) — KLIEN MURNI
+    // TAMBAH BUG R37 DITAMBAL: rail kanan (lampu/grid/ganti kamera) mewarisi
+    //   left dari rule rail kiri lalu MELEBAR penuh — tombol melayang di tengah
+    //   bidangan & kotaknya menelan ketukan pratinjau. Sekarang: jangkar
+    //   bawah-kanan dekat rana.
+    // MODIF : src/styles/app.css  (blok R66 di akhir file, idempoten)
+    //   - kolom kiri tunggal: PRO -> histogram (lebih ringkas) -> rail
+    //     galeri/mic/remote — tak lagi bertabrakan di layar pendek
+    //   - meter puncak (rekam video) sejajar histogram
+    //   - banner pra-jepret langsing + menghindari kolom kiri
+  [laporan] r66-patch-report.txt (ekor):
+      6. Banner "Dokumentasi umum..." kini langsing satu baris.
+    
+    Rollback: pulihkan .r66 (cp file.r66 file) untuk app.css & settings.ts,
+    lalu npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-10-30T02:06:21.421Z (exit 0)
+---- r67 (452K, 11 berkas)
+  [patcher] r67_patch.mjs:
+    // ============================================================================
+    // R67 PATCHER — MODE LANSKAP RINGKAS (lanskap sentuh = HANYA untuk memotret)
+    // KEPUTUSAN PENGGUNA: daripada terus merapikan tata letak lanskap penuh yang
+    //   "tidak akan pernah habis", lanskap HP/tablet sentuh dibuat sederhana:
+    //   (1) layar KAMERA menampilkan HANYA: rana + pilihan Foto/Video + grid +
+    //       lampu + tombol info (dialog: "kembali ke posisi tegak untuk galeri,
+    //       pengaturan, daftar, dan menu lainnya");
+    //   (2) SEMUA layar lain (galeri/daftar/pengaturan/ulas/kendali) diganti kartu
+    //       "Putar HP ke posisi tegak" + tombol Buka Kamera (App.tsx LandLockCard);
+    //   (3) nav bawah & sidebar disembunyikan saat lanskap sentuh;
+    //   (4) PC/laptop (pointer fine) & posisi tegak TIDAK tersentuh sama sekali.
+  [laporan] r67-patch-report.txt (ekor):
+         tetap seperti sediakala — R67 hanya untuk perangkat sentuh mendatar.
+    
+    Rollback: pulihkan .r67 (cp file.r67 file) untuk 9 berkas di atas, lalu
+    npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-10-30T08:40:52.840Z (exit 0)
+---- r68 (456K, 11 berkas)
+  [patcher] r68_patch.mjs:
+    // ============================================================================
+    // R68 PATCHER — ALAT LANSKAP KE POJOK KIRI-ATAS + MENU PRO IKON-SAJA
+    // PERMINTAAN PENGGUNA (terhadap tampilan lanskap R67 yang masih kurang enak
+    //   dilihat): "phil info, gridline dan torch itu kamu geser ke sebelah pojok
+    //   kiri atas gitu biar enak lihatnya. lalu ... di samping itu ada icon mode
+    //   pro. bila di click menu mode pro muncul tapi cuman icon icon saja, jadi
+    //   teksnya nggak ada, biar tidak menganggu ui yang landscape yang kecil".
+    // MAKA:
+    //   (1) layar KAMERA mendatar: alat (lampu/grid/info) jadi REL VERTIKAL di
+    //       POJOK KIRI ATAS + ikon PRO di ujung rel;
+    //   (2) menekan ikon PRO membuka menu ringkas HANYA IKON 3×3 TANPA TEKS
+  [laporan] r68-patch-report.txt (ekor):
+         kamera pada perangkat SENTUH mendatar).
+    
+    Rollback: pulihkan .r68 (cp file.r68 file) untuk 9 berkas di atas, lalu
+    npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-10-30T23:56:08.954Z (exit 0)
+---- r69 (196K, 8 berkas)
+  [patcher] r69_patch.mjs:
+    // ============================================================================
+    // R69 PATCHER — GUBERNUR PERFORMA KAMERA (meredam pratinjau patah-patah)
+    // LAPORAN LAPANGAN: "banyak yang mengeluhkan performa... patah patah, ngelag
+    //   gitu" saat dipakai tim di acara resmi outdoor. Audit kode menemukan EMPAT
+    //   biang keladi — semua ditambal tanpa mengubah fitur/perilaku yang terlihat:
+    //   (1) BADAI RE-NDER WATERPASS: sensor deviceorientation datang +-60Hz dan
+    //       setTilt ME-RENDER ULANG SELURUH layar kamera 60x/dtk saat waterpass
+    //       aktif -> kini digerbang tiltShouldUpdate (>=100ms DAN geser >=0,5
+    //       derajat, atau lewat titik datar) — logika murni di lib/perf.ts;
+    //   (2) JAM REKAM ME-RENDER: setState recMs tiap 250ms selama merekam ->
+    //       re-render penuh 4x/dtk tepat saat perekaman paling berat -> kini
+  [laporan] r69-patch-report.txt (ekor):
+    
+    Rollback: pulihkan .r69 (cp file.r69 file) utk 4 berkas modifikasi +
+    hapus src/lib/perf.ts & tests/perf.test.ts, lalu npm run build && npx
+    wrangler deploy.
+    
+    Selesai: 2026-10-31T03:21:19.631Z (exit 0)
+---- r70 (412K, 10 berkas)
+  [patcher] r70_patch.mjs:
+    // ============================================================================
+    // R70 PATCHER — OFFLINE RAPI: service worker v17 (app shell selalu segar)
+    // LAPORAN LAPANGAN: "saat PWA offline... aplikasi langsung berantakan UI-nya".
+    // Diagnosis dari kode + LAB BUKTI (Playwright, emulasi offline):
+    //   v16 meng-precache '/' HANYA saat instalasi pertama; isi sw.js tak pernah
+    //   berubah antar deploy -> browser tak pernah memasang ulang SW -> '/' di
+    //   cache = build dari saat PWA pertama dipasang. Akibat terbukti di lab:
+    //   (a) offline membuka build PURBA (UI lama "berantakan"),
+    //   (b) bila aset build lama sudah dibuang browser (tekanan penyimpanan):
+    //       LAYAR KOSONG (3 permintaan aset gagal, root kosong),
+    //   (c) koneksi sempat mati sesaat = rollback diam-diam ke build lama,
+  [laporan] r70-patch-report.txt (ekor):
+         tetap terbuka (login admin tetap butuh koneksi — wajar).
+    
+    Rollback: pulihkan .r70 (cp file.r70 file) utk 7 berkas modifikasi +
+    hapus tests/toast.test.ts, lalu npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-10-31T04:47:15.714Z (exit 0)
+---- r71 (204K, 9 berkas)
+  [patcher] r71_patch.mjs:
+    // ============================================================================
+    // R71 PATCHER — DUAL PANE LUAS (OPSI B, permintaan pengguna)
+    // PERMINTAAN: "cara ngaktifkan dual pane di mobile dan di PC" → dijawab
+    // (dual pane R60 sudah ada & otomatis di PC ≥960px), pengguna memilih OPSI B:
+    // HP besar dipaksa dual pane saat mendatar.
+    // PERUBAHAN (7 berkas, klien murni, TANPA ubah worker/migrasi):
+    //   MODIF src/lib/dualpane.ts  — ambang 960 -> 800px (satu sumber dgn app.css);
+    //   MODIF src/lib/orient.ts    — fungsi murni BARU landBlockActive: kunci
+    //        lanskap R67 kini tahu lebar — Galeri dibebaskan bila layak dual pane;
+    //   MODIF src/App.tsx          — landBlocked memakai landBlockActive +
+    //        useDualPane (real-time, tanpa reload);
+  [laporan] r71-patch-report.txt (ekor):
+         aktif lebih dini — panel muncul begitu lebar >=800px.
+    
+    Rollback: pulihkan .r71 (cp file.r71 file) utk 7 berkas, lalu
+    npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-10-31T06:01:59.398Z (exit 0)
+---- r72 (108K, 8 berkas)
+  [patcher] r72_patch.mjs:
+    // ============================================================================
+    // R72 PATCHER — FONDASI HYBRID NATIVE (tahap H; Capacitor)
+    // PERMINTAAN: pengguna menyetujui jalur bertahap hybrid (server-build 8GB
+    //   utk kompilasi APK; VPS 2GB tetap utk web): R72 fondasi ini -> R73
+    //   toolchain Android di server-build -> R74 konektivitas native -> APK.
+    // PERUBAHAN (4 berkas — 3 BARU + 1 MODIF; klien murni, TANPA ubah worker):
+    //   BARU  src/lib/native.ts    — isNativeApp(): SATU-SATUNYA tempat deteksi
+    //        "berjalan di dalam APK" (jembatan globalThis.Capacitor yang
+    //        disuntik Capacitor runtime; browser/PWA selalu false). Nol
+    //        dependensi, nol efek samping, BELUM dipanggil siapa pun;
+    //   BARU  capacitor.config.ts  — data polos utk `npx cap` (appId
+  [laporan] r72-patch-report.txt (ekor):
+    
+    Uji manual: TIDAK ada uji khusus R72 (perilaku PWA nol berubah). Setelah ini, R73 lanjut di server-build: JDK 17 + Android SDK + npx cap add android -> APK debug #1 (dijalankan di sana, bukan di VPS 2GB).
+    
+    Rollback: cp src/lib/settings.ts.r72 src/lib/settings.ts; rm capacitor.config.ts src/lib/native.ts tests/native.test.ts; npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-10-31T09:54:47.510Z (exit 0)
+---- r74 (3.8M, 18 berkas)
+  [patcher] r74_patch.mjs:
+    // ============================================================================
+    // R74 PATCHER — KONEKTIVITAS NATIVE (APK bisa login + nama ikut branding)
+    // LAPORAN LAPANGAN APK #1 (R73): (1) login gagal "Cannot read properties of
+    //   null (reading 'gate')" — di WebView Capacitor path relatif /api/* dijawab
+    //   server lokal (index.html), call() dulu balik null lalu r.gate meledak;
+    //   (2) nama launcher masih "Sekolah Lens" padahal halaman admin sudah
+    //   mengganti branding menjadi "Focas".
+    // PERUBAHAN (14 berkas — 2 BARU + 12 MODIF; worker + klien):
+    //   BARU  worker/src/cors.ts   — CORS minimal HANYA utk origin shell native
+    //         (https://localhost dkk): ACAO eksplisit + allow-credentials;
+    //         situs lain tetap ditolak — permukaan web NOL berubah;
+  [laporan] r74-patch-report.txt (ekor):
+      R74-APK utk membangun APK #2 (dist baru + izin kamera + label launcher
+      ikut branding admin).
+    
+    Rollback: untuk tiap berkas MODIF, cp <berkas>.r74 <berkas> (backup keep-first), lalu rm worker/src/cors.ts tests/native-api.test.ts; npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-11-01T13:33:53.104Z (exit 0)
+---- r74b (128K, 6 berkas)
+  [patcher] r74b_patch.mjs:
+    // ============================================================================
+    // R74b PATCHER — HOTFIX LOGIN APK (lapisan kedua origin)
+    // LAPORAN LAPANGAN APK #2 (R74): login di APK ditolak "Permintaan ditolak."
+    //   (403 bad_origin). AKAR: worker punya DUA lapis cek origin —
+    //   (1) CORS (worker/src/cors.ts, BARU R74) — sudah benar (preflight 204,
+    //       ACAO eksplisit utk https://localhost — terverifikasi live);
+    //   (2) CSRF same-origin (assertSameOrigin di worker/src/auth.ts) — LUPA
+    //       disesuaikan: POST dari origin https://localhost tak ada di allowlist
+    //       host -> 403 bad_origin "Permintaan ditolak." di SEMUA rute tulis
+    //       (login, unggah, gate, dst). GET bebas cek — makanya branding/jalur
+    //       baca tetap jalan & error terasa seperti "login saja yang gagal".
+  [laporan] r74b-patch-report.txt (ekor):
+      cek origin yang sama). Web/PWA nol perubahan perilaku (nomor versi jadi
+      2.72 di Pengaturan).
+    
+    Rollback: cp worker/src/auth.ts.r74b worker/src/auth.ts && cp src/lib/settings.ts.r74b src/lib/settings.ts && rm tests/native-origin.test.ts; npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-11-02T04:03:19.183Z (exit 0)
+---- r75 (3.7M, 9 berkas)
+  [patcher] r75_patch.mjs:
+    // ============================================================================
+    // R75 PATCHER — KUALITAS KAMERA (Opsi A: tuning web; analisis pengguna:
+    //   "resolusi kamera atau videonya tidak se asli native padahal sudah APK")
+    // TEMUAN DARI KODE: (1) mode video SELALU mulai 1280x720 (keputusan R40) —
+    //   itulah sebab video jauh di bawah native; (2) foto bergantung
+    //   ImageCapture.takePhoto() yang di WebView Capacitor sering tak tersedia
+    //   -> fallback frame pratinjau (1080p/720p) — itulah sebab foto 2-8 MP
+    //   di bawah hasil kamera native (12+ MP).
+    // PERUBAHAN (5 berkas — 4 MODIF + 1 BARU; MURNI KLIEN, worker nol sentuh):
+    //   MODIF src/camera/useCamera.ts — stillCanvas() 3 jalur: (a) ImageCapture
+    //         hanya bila kemampuan foto >=3200px, (b) BUMP momen-jepret: trek
+  [laporan] r75-patch-report.txt (ekor):
+        kuat; profil B = 8 Mbps (take maks 77 dtk), A = 6 Mbps (102 dtk).
+        Tier kompresi tetap 720p (keputusan penyimpanan admin — bukan bug).
+    
+    Rollback: utk tiap berkas MODIF: cp <berkas>.r75 <berkas>; rm tests/camera-quality.test.ts; npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-11-02T05:42:01.477Z (exit 0)
+---- r76 (3.9M, 12 berkas)
+  [patcher] r76_patch.mjs:
+    // ============================================================================
+    // R76 PATCHER — KAMERA FULL NATIVE (permintaan pengguna: di APK "malah nggak
+    //   bisa record video sama foto" — jalur WebView getUserMedia/ImageCapture/
+    //   MediaRecorder tak andal di banyak WebView Capacitor).
+    // SOLUSI: jalur kamera berpindah PENUH ke native (plugin Android NativeCam,
+    //   Java + CameraX — dipasang oleh BLOK-R76-APK di aftek). Pihak web (VPS)
+    //   menyiapkan JEMBATAN + cabang native di hook kamera:
+    //   BARU  src/lib/nativecam.ts — jembatan plugin TANPA dependensi
+    //         @capacitor/* (pola global Capacitor R72): proxy registerPlugin,
+    //         overlay pratinjau (setFrame), pembacaan berkas per-bongkah base64
+    //         (nativeReadFile 1 MiB), grab snapshot (nativeGrabDataUrl), konversi
+  [laporan] r76-patch-report.txt (ekor):
+      * APK: jalankan BLOK-R76-APK di root@aftek -> APK #4 (aset v2.74 + plugin
+        NativeCam CameraX). Instal di HP, uji foto + video + lampu + zoom + ketuk-fokus.
+    
+    Rollback: utk tiap berkas MODIF: cp <berkas>.r76 <berkas>; rm src/lib/nativecam.ts tests/native-cam.test.ts; npm run build && npx wrangler deploy.
+    
+    Selesai: 2026-11-02T08:08:02.637Z (exit 0)
+
+== [D4] berkas .md di pohon (2 tingkat) ==
+
+== [A] kemas fcam-basis-r76.tgz ==
+  paket A: 5312012 byte
+  OK  src/lib/settings.ts (1d60201b8a9f3684)
+  OK  src/App.tsx (ffd2a82763eda0d5)
+  OK  src/screens/CameraScreen.tsx (67f656c4dcfbd1d1)
+  OK  src/lib/livecast.ts (33f04ce13229b67d)
+  OK  worker/src/index.ts (95877764f7170649)
+  sanity paket A OK (14 berkas kunci)
+
+== [B] kemas fcam-rounds-r56-r76.tgz ==
+  paket B: 12778131 byte
+
+== unggah fcam-basis-r76.tgz x2 + verifikasi roundtrip ( +-1-2 menit ) ==
+  URL-1: https://d.uguu.se/xNuniQWX.tgz
+  roundtrip-1 OK
+  URL-2: https://n.uguu.se/eldlYOau.tgz
+  roundtrip-2 OK
+
+== unggah fcam-rounds-r56-r76.tgz x2 + verifikasi roundtrip ( +-1-2 menit ) ==
+  URL-1: https://h.uguu.se/gMsbXtAS.tgz
+  roundtrip-1 OK
+  URL-2: https://n.uguu.se/OrVpXsvm.tgz
+  roundtrip-2 OK
+
+== RINGKASAN BLOK-PULL-R76 (salin SEMUA output blok ini ke chat) ==
+PAKET fcam-basis-r76.tgz : 5312012 byte
+  SHA256 : ae42d543b1a2c1e29c8dec126031d053257a1a7deede2378b1e1d537f8b6dd48
+  URL-1  : https://d.uguu.se/xNuniQWX.tgz
+  URL-2  : https://n.uguu.se/eldlYOau.tgz
+PAKET fcam-rounds-r56-r76.tgz : 12778131 byte
+  SHA256 : 3bbdd67f3d79a2d88d5f8713b708471dfe3b14b6e0f7591b476a5ff586358540
+  URL-1  : https://h.uguu.se/gMsbXtAS.tgz
+  URL-2  : https://n.uguu.se/OrVpXsvm.tgz
+Tarball lokal: /tmp/pullr76/ (utk unggah ulang bila mirror mati - jalankan ulang blok ini)
+READ-ONLY: tidak ada deploy, tidak ada perubahan kode.

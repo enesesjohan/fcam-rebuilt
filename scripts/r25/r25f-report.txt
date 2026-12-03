@@ -1,0 +1,72 @@
+== R25F revisi: perbaikan dfn3-bg.wasm (hanya unggah R2; kode tetap R25 v2.23) ==
+Wed 21 Oct 2026 09:49:27 PM UTC
+== [0] PEMERIKSAAN MANDIRI KONSTANTA ==
+semua konstanta sha 64-hex OK
+== [1] GERBANG ONLINE ==
+worker hidup OK ({"ok":true,"r17":"r17.3"})
+POST /api/uploads/reserve -> 403 OK (terlindungi)
+== [2] GERBANG PRA-STATE ==
+worker/src/models.ts = R25 OK (5bbf4c8d...)
+bucket R2: sekolah-lens-v2-photos
+-- bukti kegagalan R25 (ekor r25-r2-dfn3-bg.wasm.log = upaya --remote terakhir): --
+      <p class="text-13">
+        <span class="cf-footer-item sm:block sm:mb-1">Cloudflare Ray ID: <strong class="font-semibold">a4e0b392790d2c28</strong></span>
+        <span class="cf-footer-separator sm:hidden">&bull;</span>
+        <span id="cf-footer-item-ip" class="cf-footer-item hidden sm:block sm:mb-1">
+          Your IP:
+          <button type="button" id="cf-footer-ip-reveal" class="cf-footer-ip-reveal-btn">Click to reveal</button>
+          <span class="hidden" id="cf-footer-ip">103.133.63.173</span>
+          <span class="cf-footer-separator sm:hidden">&bull;</span>
+        </span>
+        <span class="cf-footer-item sm:block sm:mb-1"><span>Performance &amp; security by</span> <a rel="noopener noreferrer" href="[4mhttps://www.cloudflare.com/5xx-error-landing?utm_source=errorcode_502&#38;utm_campaign=api-gateway.api.cloudflare.com"[0m id="brand_link" target="_blank">Cloudflare</a></span>
+        
+      </p>
+      <script>(function(){function d(){var b=a.getElementById("cf-footer-item-ip"),c=a.getElementById("cf-footer-ip-reveal");b&&"classList"in b&&(b.classList.remove("hidden"),c.addEventListener("click",function(){c.classList.add("hidden");a.getElementById("cf-footer-ip").classList.remove("hidden")}))}var a=document;document.addEventListener&&a.addEventListener("DOMContentLoaded",d)})();</script>
+    </div><!-- /.error-footer -->
+  
+      </div>
+  </div>
+  </body>
+  </html>
+
+  
+  If you think this is a bug, please open an issue at: [4mhttps://github.com/cloudflare/workers-sdk/issues/new/choose[0m
+
+
+🪵  Logs were written to "/root/.config/.wrangler/logs/wrangler-2026-10-21_13-45-09_138.log"
+== [3] APA RUTE SUDAH BENAR? (idempoten) ==
+curl: (22) The requested URL returned error: 404
+belum terverifikasi - lanjut perbaikan.
+== [4] SUMBER BERKAS (gerbang sha) ==
+aset lokal siap: scripts/r25/assets-r25/dfn3-bg.wasm (16418651 byte, sha OK)
+== [5] PROBE LANGSUNG OBJEK R2 (bypass rute worker) ==
+objek TIDAK ADA di R2 (exit 1) - konsisten dgn diagnosis: unggah --remote R25 tak pernah sampai.
+Downloading "models/dfn3-bg.wasm" from "sekolah-lens-v2-photos".
+
+[31m✘ [41;31m[[41;97mERROR[41;31m][0m [1mThe specified key does not exist.[0m
+
+
+🪵  Logs were written to "/root/.config/.wrangler/logs/wrangler-2026-10-21_21-49-32_415.log"
+== [6] UNGGAH ULANG + VERIFIKASI (hingga 3x) ==
+-- percobaan unggah #1: wrangler r2 object put --remote (content-type application/wasm) --
+wrangler put exit: 0
+rute terverifikasi (penuh 16418651 + sha + Range 1MB)
+== [7] VERIFIKASI AKHIR ==
+dfn3-bg.wasm: rute=OK  MIME=application/wasm (harap application/wasm)
+== [8] ASAP REGRESI ==
+GET  /                          -> 200 OK
+GET  /api/share/ping            -> OK (r17.3)
+GET  /api/folders               -> 401 OK (regresi R22 aman)
+POST /api/photos/copy           -> 403 OK (regresi R23 aman)
+GET  modnet-fp16 Range 1MB      -> OK (regresi R24 aman)
+GET  ort-wasm Range 1MB         -> OK (regresi R24 aman, kelas .wasm)
+GET  ort.min.mjs                -> OK (367950 byte, MIME js)
+GET  dfn3-model.tar.gz          -> OK (penuh 7983136 byte, sha c94d91f7)
+GET  dfn3-bg.wasm               -> OK (penuh 16418651 + Range 1MB cfd8b213 + MIME wasm)
+GET  /api/models/tidak-ada.onnx -> 404 OK (daftar putih)
+== [9] VERDICT ==
+========================================================================
+VERDICT R25F: SELESAI - dfn3-bg.wasm terunggah & terverifikasi penuh.
+Kode tetap R25 (v2.23), tak disentuh. Fitur 'Bersihkan suaranya (peredam derau)' siap diuji manual.
+========================================================================
+AKHIR BLOK-R25F - blok utuh sampai baris terakhir
