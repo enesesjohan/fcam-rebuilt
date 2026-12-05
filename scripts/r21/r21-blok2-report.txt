@@ -1,0 +1,48 @@
+== R21 BLOK 2: cek kondisi 6 berkas klien ==
+albums.ts        : basis
+audiostudio.ts   : basis
+photos.ts        : basis
+settings.ts      : basis
+GalleryScreen.tsx: basis
+filename.ts      : basis
+kondisi berkas OK (basis/sudah/hilang)
+== gerbang worker R21 (ping r17.3) ==
+worker R21 OK (r17.3)
+== unduh payload (6 berkas klien R21 terkompres) ==
+coba mirror: https://paste.rs/EIasT
+unduh OK dari: https://paste.rs/EIasT
+== gerbang sha payload ==
+sha payload: 8c24c2ec6e3ddb90e8e9005769651a47dbb11e44a1ff72197e7eae407a01fd96
+sha payload OK
+== ekstrak + gerbang isi ==
+payload src/lib/albums.ts: sha OK
+payload src/lib/audiostudio.ts: sha OK
+payload src/lib/photos.ts: sha OK
+payload src/lib/settings.ts: sha OK
+payload src/screens/GalleryScreen.tsx: sha OK
+payload shared/filename.ts: sha OK
+== pasang 6 berkas (idempoten, cadangan .r21klien) ==
+cadangan R20: src/lib/albums.ts.r21klien
+pasang: src/lib/albums.ts OK
+cadangan R20: src/lib/audiostudio.ts.r21klien
+pasang: src/lib/audiostudio.ts OK
+cadangan R20: src/lib/photos.ts.r21klien
+pasang: src/lib/photos.ts OK
+cadangan R20: src/lib/settings.ts.r21klien
+pasang: src/lib/settings.ts OK
+cadangan R20: src/screens/GalleryScreen.tsx.r21klien
+pasang: src/screens/GalleryScreen.tsx OK
+cadangan R20: shared/filename.ts.r21klien
+pasang: shared/filename.ts OK
+berubah run ini: 6 berkas
+== build (npm run build) ==
+npm run build OK (log r21k-build.log)
+== deploy (npx wrangler deploy) ==
+npx wrangler deploy OK (log r21k-deploy.log)
+== uji asap ==
+GET / -> 200 OK
+ping -> r17.3 OK
+POST reserve -> 403 OK (terlindungi)
+VERDICT BLOK 2: SELESAI - klien R21 terpasang dan terdeploy.
+Kirim ke saya isi r21-blok2-report.txt.
+AKHIR BLOK-2 - blok utuh sampai baris terakhir

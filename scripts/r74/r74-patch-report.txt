@@ -1,0 +1,102 @@
+== R74 PATCHER — KONEKTIVITAS NATIVE (CORS + cookie + URL absolut + fix gate) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 14 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 48 berkas ==
+[OK] GUARD lolos (48 berkas basis utuh — sisanya worker/klien yang R74 tak sentuh)
+
+== GERBANG 2c: syarat basis = pasca-R72 (v2.70) ==
+  settings.ts sha16 7b0b7bd9348ff21c -> v2.70 pasca-R72 (fondasi native) — BASIS YANG BENAR utk R74
+
+== GERBANG 2b: precheck per berkas (basis v2.70 / re-run v2.71) ==
+  src/lib/native.ts -> BASIS basis v2.70 pasca-R72 (3575b85cbd9f863b) -> backup .r74 lalu timpa
+  src/lib/api.ts -> BASIS basis v2.70 pasca-R72 (e2c57cf73226f79a) -> backup .r74 lalu timpa
+  src/lib/branding.ts -> BASIS basis v2.70 pasca-R72 (e3bfffc0872fda14) -> backup .r74 lalu timpa
+  src/lib/albums.ts -> BASIS basis v2.70 pasca-R72 (1584f42c939541d6) -> backup .r74 lalu timpa
+  src/lib/cutout.ts -> BASIS basis v2.70 pasca-R72 (a58becbb2b99eec4) -> backup .r74 lalu timpa
+  src/lib/denoise.ts -> BASIS basis v2.70 pasca-R72 (d3e236a95390dd2b) -> backup .r74 lalu timpa
+  src/main.tsx -> BASIS basis v2.70 pasca-R72 (ca7703dc03e0bce8) -> backup .r74 lalu timpa
+  src/lib/settings.ts -> BASIS basis v2.70 pasca-R72 (7b0b7bd9348ff21c) -> backup .r74 lalu timpa
+  src/screens/AuthScreen.tsx -> BASIS basis v2.70 pasca-R72 (b83a13c4b91c66cf) -> backup .r74 lalu timpa
+  src/lib/devicegate.ts -> BASIS basis v2.70 pasca-R72 (02c546987b1adf20) -> backup .r74 lalu timpa
+  worker/src/index.ts -> BASIS basis v2.70 pasca-R72 (cbe463680ae52ced) -> backup .r74 lalu timpa
+  worker/src/auth.ts -> BASIS basis v2.70 pasca-R72 (893a8fa51713b1bb) -> backup .r74 lalu timpa
+  worker/src/cors.ts -> HILANG (memang baru — wajar) -> pasang baru
+  tests/native-api.test.ts -> HILANG (memang baru — wajar) -> pasang baru
+
+Jeda 3 detik (R74_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] src/lib/native.ts -> .r74 (keep-first)
+  [PASANG] src/lib/native.ts (2674B, sha16 b0940fa6a2a09834) — MODIF R74 — NATIVE_API_BASE + apiUrl() (path relatif->URL absolut worker di APK) + apiCredentials() (include di APK, same-origin di web)
+  [BACKUP] src/lib/api.ts -> .r74 (keep-first)
+  [PASANG] src/lib/api.ts (11639B, sha16 f9d0bf2b6c59c42e) — MODIF R74 — semua panggilan via apiUrl; kredensial apiCredentials(); FIX call(): jawaban 2xx non-JSON kini ApiError network berpesan ramah (akar error "Cannot read properties of null (reading gate)" APK #1) — bukan TypeError null lagi; 204 = undefined sah
+  [BACKUP] src/lib/branding.ts -> .r74 (keep-first)
+  [PASANG] src/lib/branding.ts (2435B, sha16 54d343d0ed652bd0) — MODIF R74 — initBranding fetch via apiUrl (nama aplikasi Focas ikut tampil di APK)
+  [BACKUP] src/lib/albums.ts -> .r74 (keep-first)
+  [PASANG] src/lib/albums.ts (9708B, sha16 a5051f93c6bbba3f) — MODIF R74 — album berbagi via apiUrl + apiCredentials
+  [BACKUP] src/lib/cutout.ts -> .r74 (keep-first)
+  [PASANG] src/lib/cutout.ts (12503B, sha16 a05079599739b89b) — MODIF R74 — model cutout /api/models via apiUrl (Cache API terima URL absolut)
+  [BACKUP] src/lib/denoise.ts -> .r74 (keep-first)
+  [PASANG] src/lib/denoise.ts (27721B, sha16 fd363f3eb7b3b567) — MODIF R74 — model denoise /api/models via apiUrl
+  [BACKUP] src/main.tsx -> .r74 (keep-first)
+  [PASANG] src/main.tsx (1423B, sha16 aca57c6a018031a8) — MODIF R74 — service worker DILEWATI saat native (aset APK sudah terbundel; SW https://localhost tak berguna & mengganggu)
+  [BACKUP] src/lib/settings.ts -> .r74 (keep-first)
+  [PASANG] src/lib/settings.ts (18275B, sha16 9d533a09edeccc00) — MODIF R74 — APP_VERSION 2.70 -> 2.71 + catatan R74
+  [BACKUP] src/screens/AuthScreen.tsx -> .r74 (keep-first)
+  [PASANG] src/screens/AuthScreen.tsx (6800B, sha16 4239bd420eed8154) — MODIF R74 — pwaInstalled = standalone || isNativeApp (APK = aplikasi terpasang; gerbang perangkat R63 tak mengunci APK baru)
+  [BACKUP] src/lib/devicegate.ts -> .r74 (keep-first)
+  [PASANG] src/lib/devicegate.ts (3253B, sha16 3dee6e7e9ba18afc) — MODIF R74 — reportGate: pwaInstalled = standalone || isNativeApp
+  [BACKUP] worker/src/index.ts -> .r74 (keep-first)
+  [PASANG] worker/src/index.ts (5970B, sha16 95877764f7170649) — MODIF R74 — CORS shell native: preflight OPTIONS 204 + semua jawaban /api (termasuk error) ditempeli header utk Origin native saja
+  [BACKUP] worker/src/auth.ts -> .r74 (keep-first)
+  [PASANG] worker/src/auth.ts (18422B, sha16 4ecad017a723c152) — MODIF R74 — cookie sesi SameSite=None bila Origin shell native (wajib agar cookie ikut dari https://localhost); web tetap Strict
+  [PASANG] worker/src/cors.ts (1873B, sha16 0e2321f88b7948a7) — BARU R74 — NATIVE_ORIGINS + nativeCors() + addCors(): CORS minimal HANYA utk origin WebView Capacitor; situs lain TETAP ditolak (permukaan web tak melebar)
+  [PASANG] tests/native-api.test.ts (3271B, sha16 d26650d02924943d) — BARU R74 — 6 uji: apiUrl/apiCredentials browser-vs-APK; call() 200-JSON (URL absolut+include), 200-HTML->ApiError network (regresi akar error gate), 204->undefined, 401->unauthorized
+
+== LANGKAH 4: vitest (353 uji — 347 warisan + 6 native-api, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (353 uji — 347 warisan + 6 native-api, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi (11 titik) ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [CATATAN] GET /assets/main-BUXe1jr5.js (bundel baru) tak sesuai (status 404)
+  [OK] GET /sw.js (harus v17, tak berubah) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+  [OK] OPTIONS preflight dgn Origin native -> 204 (BARU R74) (status 204)
+  [OK] OPTIONS preflight Origin ASING -> BUKAN 204 (negatif) (status 404)
+  [OK] GET /api/branding dgn Origin native -> 200 + ACAO eksplisit (BARU R74) (status 200)
+  [CATATAN] asap: 1 titik tak sesuai (deploy tetap exit 0 — cache edge bisa menunda; cek R74_BASE bila salah alamat).
+
+== RINGKASAN R74 ==
+Terpasang : 14 file
+Skip      : 0 file (sudah versi R74)
+STATUS: SUKSES (DENGAN CATATAN) — R74 konektivitas native terpasang.
+
+PENTING PASCA-PASANG: PWA web NOL berubah. Perubahan baru terasa di APK:
+  login/unggah dari APK kini menembak worker langsung (URL absolut) +
+  cookie SameSite=None + CORS. Lanjutkan di server-build (aftek): BLOK
+  R74-APK utk membangun APK #2 (dist baru + izin kamera + label launcher
+  ikut branding admin).
+
+Rollback: untuk tiap berkas MODIF, cp <berkas>.r74 <berkas> (backup keep-first), lalu rm worker/src/cors.ts tests/native-api.test.ts; npm run build && npx wrangler deploy.
+
+Selesai: 2026-11-01T13:33:53.104Z (exit 0)

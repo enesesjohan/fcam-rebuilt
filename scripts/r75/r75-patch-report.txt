@@ -1,0 +1,69 @@
+== R75 PATCHER — KUALITAS KAMERA (opsi A: foto bump full-res + video 1080p tier Asli) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 5 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 60 berkas ==
+[OK] GUARD lolos (60 berkas — status v2.72 utuh di luar 5 berkas R75)
+
+== GERBANG 2c: syarat basis = pasca-R74b (v2.72) ==
+  settings.ts sha16 62934e67a8823fd5 -> v2.73 (R75 sudah terpasang — re-run)
+
+== GERBANG 2b: precheck per berkas (basis v2.72 / re-run v2.73) ==
+  src/camera/useCamera.ts -> R75 TERPASANG -> skip (idempoten)
+  src/lib/compression.ts -> R75 TERPASANG -> skip (idempoten)
+  src/lib/settings.ts -> R75 TERPASANG -> skip (idempoten)
+  src/screens/CameraScreen.tsx -> R75 TERPASANG -> skip (idempoten)
+  tests/camera-quality.test.ts -> R75 TERPASANG -> skip (idempoten)
+
+Jeda 3 detik (R75_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+
+== LANGKAH 4: vitest (377 uji — 362 warisan+R74/R74b + 15 camera-quality, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (377 uji — 362 warisan+R74/R74b + 15 camera-quality, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi (11 titik) ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-AH4aTB6g.js (bundel baru v2.73) (status 200)
+  [OK] GET /sw.js (harus v17, tak berubah) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/auth/login Origin native -> BUKAN bad_origin (regresi R74b) (status 401, error=invalid_credentials)
+  [OK] POST /api/auth/login Origin ASING -> tetap 403 bad_origin (negatif) (status 403, error=bad_origin)
+  [OK] OPTIONS preflight Origin native -> 204 (regresi R74) (status 204)
+  [OK] GET /api/branding Origin native -> 200 + ACAO (regresi R74) (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /admin halaman (200) (status 200)
+[OK] asap 11 titik lolos
+
+== RINGKASAN R75 ==
+Terpasang : 0 file
+Skip      : 5 file (sudah versi R75)
+STATUS: SUKSES — R75 kualitas kamera terpasang & terdeploy (v2.73).
+
+CARA MERASAKAN HASILNYA:
+  * PWA web: langsung (reload). APK: jalankan BLOK-R75-APK di aftek (aset
+    terbundel — perlu APK #3).
+  * FOTO: jepret di APK — resolusi kini upaya maksimum sensor (bukan lagi
+    1080p). Cek properti file di galeri (contoh: 4000x3000).
+  * VIDEO 1080p: SYARAT tier workspace "Asli" (halaman admin) + perangkat
+    kuat; profil B = 8 Mbps (take maks 77 dtk), A = 6 Mbps (102 dtk).
+    Tier kompresi tetap 720p (keputusan penyimpanan admin — bukan bug).
+
+Rollback: utk tiap berkas MODIF: cp <berkas>.r75 <berkas>; rm tests/camera-quality.test.ts; npm run build && npx wrangler deploy.
+
+Selesai: 2026-11-02T05:42:01.477Z (exit 0)

@@ -1,0 +1,61 @@
+========================================================================
+R24 PATCHER - Hosting model cutout (sisi worker) + unggah R2
+========================================================================
+  ROOT          : /opt/fcam-rebuilt
+  side models   : c3de35fc
+  index.ts      : 9a403a15
+  photocopy.ts  : 13141a06
+========================================================================
+[1] GERBANG PRA-STATE
+  worker/src/index.ts : basis
+  worker/src/models.ts : basis
+Pra-state LOLOS (index basis / models basis / photocopy R23 OK)
+========================================================================
+[2] UNDUH MODEL
+  disk bebas: 214097 MB
+  modnet-q8.onnx: percobaan unduh 1...
+  modnet-q8.onnx OK: 6632188 byte, sha 92e49898
+  birefnet-1024-fp16.onnx: percobaan unduh 1...
+  birefnet-1024-fp16.onnx OK: 114834127 byte, sha 40598960
+========================================================================
+[3] PATCH (R24 tidak butuh migrasi D1 - hanya rute baca-saja)
+  worker/src/models.ts -> R24  (cadangan .r24bak, hash pasca c3de35fc)
+  worker/src/index.ts -> R24  (cadangan .r24bak, hash pasca d9075cbd)
+  index.ts pasca-tambal: hash OK (d9075cbd)
+  berubah run ini: worker/src/models.ts, worker/src/index.ts
+========================================================================
+[4] BUILD
+  npm run build OK (log r24-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r24-deploy.log)
+========================================================================
+[6] UNGGAH MODEL KE R2
+  bucket R2: sekolah-lens-v2-photos
+  modnet-q8.onnx: belum ada di rute - unggah via wrangler...
+  modnet-q8.onnx: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  modnet-q8.onnx: terunggah & terverifikasi lewat rute (Range 1 MB sha OK)
+  birefnet-1024-fp16.onnx: belum ada di rute - unggah via wrangler...
+  birefnet-1024-fp16.onnx: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  birefnet-1024-fp16.onnx: terunggah & terverifikasi lewat rute (Range 1 MB sha OK)
+========================================================================
+[7] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                          -> 200  OK
+  GET  /api/share/ping            -> OK (r17.3)
+  POST /api/uploads/reserve        -> 403  OK (terlindungi)
+  GET  /api/folders               -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy           -> 403  OK (regresi R23 aman)
+  GET  /api/models/modnet-q8.onnx -> OK (penuh 6632188 byte, sha 92e49898)
+  GET  /api/models/birefnet...Range-> OK (1 MB prefix sha b0f308aa)
+  GET  /api/models/tidak-ada.onnx -> 404  OK (daftar putih)
+========================================================================
+[8] VERDICT
+  hash models.ts  : c3de35fc65eaa3a5a7259b900ace939f564a3f02c543046ad7e21fa16016f000
+  hash index.ts   : d9075cbd52dca94fbca044473ac9ecc9eedf68faad45a77d1e9e6bac0b824f6b
+  pra-state : index basis / models basis
+  r2        : modnet-q8.onnx=OK, birefnet-1024-fp16.onnx=OK
+  asap      : semua OK
+VERDICT: SUKSES - R24 WORKER (HOSTING MODEL) TERPASANG & TERDEPLOY
+Lanjut: blok 2 klien R24 (UI potong latar: MODNet HP + pilihan BiRefNet laptop).
+exit=0

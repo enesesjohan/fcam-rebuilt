@@ -1,0 +1,89 @@
+== R62 PATCHER — batch 6b: keyboard dalam aplikasi (viewport tak bergeser) ==
+Root: /opt/fcam-rebuilt (deteksi ROBUST via lokasi skrip (/opt/fcam-rebuilt/scripts/r62))
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 5 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 57 berkas ==
+[OK] GUARD lolos (57 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/kbd.ts -> belum ada (create) -> pasang
+  tests/kbd.test.ts -> belum ada (create) -> pasang
+  src/main.tsx -> BASIS R61 (469bede2cea49c3d) -> backup .r62 lalu timpa
+  src/lib/settings.ts -> BASIS R61 (7abcfd5841894571) -> backup .r62 lalu timpa
+  src/styles/app.css -> BASIS R61 (024bf8b6a8d91e0c) -> backup .r62 lalu timpa
+
+Jeda 3 detik (R62_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [PASANG] src/lib/kbd.ts (18761B, sha16 c047541abb7c3591) — BARU — keyboard dalam aplikasi: fungsi murni (papan QWERTY/123/#+= + papan PIN, sisip/hapus di caret, maxLength, saringan [0-9.], shift sekali/kunci) + installKbd terpusat (sapuan DOM + MutationObserver -> inputmode=none; fokus masuk/keluar; setter asli prototype + event input agar React onChange tetap jalan; ⌫ tahan berulang; gulir kolom ke tengah bila tertutup)
+  [PASANG] tests/kbd.test.ts (13977B, sha16 3e37dfd161b26331) — BARU — 27 uji: mesin murni (jenis kolom, sisip/hapus, shift, layout, pin) + pasang/fokus pada dokumen palsu (inputmode=none, papan muncul/sembunyi, PIN 5 baris, kunci besar, readOnly tak dibuka papan, idempoten, bongkar)
+  [BACKUP] src/main.tsx -> .r62 (keep-first)
+  [PASANG] src/main.tsx (1268B, sha16 ca7703dc03e0bce8) — MODIF — pasang installKbd() saat bootstrap (setelah installNativeFeel R61)
+  [BACKUP] src/lib/settings.ts -> .r62 (keep-first)
+  [PASANG] src/lib/settings.ts (12951B, sha16 cd27f7d83fc76067) — MODIF — APP_VERSION 2.59 -> 2.60
+  [BACKUP] src/styles/app.css -> .r62 (keep-first)
+  [PASANG] src/styles/app.css (78383B, sha16 2ec770ee5e5c151f) — MODIF — blok R62: .kbd overlay fixed z-90 (di atas modal 50 & Quick Look 80), .kbdr baris, .kbdk tombol (46px; :active aksen), .mod/.space/.go/.done varian, .pinr baris angka besar, animasi kbdIn, safe-area bawah
+
+== LANGKAH 4: vitest (246 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (246 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R62) ==
+[OK] bundel pasca-build byte-identik dgn referensi R62 — deterministik terbukti.
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / memuat meta maximum-scale=1 (regresi R61: pinch browser mati)
+  [OK] GET /assets/main-CXoTe78Y.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.60
+  [OK] bundel baru memuat gerbang keyboard sentuh (pointer: coarse)
+  [OK] CSS baru memuat gaya keyboard (.kbdk)
+  [OK] GET /api/system/status (status 200)
+  [OK] GET /api/folders tanpa sesi (401) — regresi R22+R59 (status 401)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 10 titik lolos
+
+== RINGKASAN R62 ==
+Terpasang : 5 file
+Skip      : 0 file (sudah versi R62)
+Migrasi   : TIDAK ADA (R62 murni klien — nol perubahan skema/server)
+STATUS: SUKSES — keyboard dalam aplikasi terpasang & terdeploy.
+
+Uji manual R62 (HP Android + PC):
+  1. INTI (viewport stabil): buka kolom teks apa pun (Pengaturan >
+     nama perangkat, cari di galeri, dialog nama folder) -> yang muncul
+     keyboard APLIKASI dari bawah; keyboard Android TIDAK muncul dan
+     LAYAR TIDAK MENYUSUT/BERGESER sama sekali selama mengetik.
+  2. PAPAN TEKS: ketik QWERTY; tombol ⇧ = 1 huruf besar lalu balik;
+     tanda ⇪ (kunci) = semua besar; 123 / #+= / ABC ganti halaman;
+     spasi; ⌫ sekali = hapus 1, TAHAN = hapus cepat.
+  3. KODE WORKSPACE (login): papan langsung HURUF BESAR terkunci.
+  4. PAPAN PIN (login PIN, PIN baru, PIN album, kuota): papan ANGKA
+     besar; huruf tak bisa masuk; ↵ = Enter (login langsung jalan);
+     Selesai = tutup papan.
+  5. ↵ di kolom teks: dialog OK / tambah anak (Daftar) / buat proyek
+     tetap JALAN; textarea (impor daftar, catatan folder, teks OCR)
+     ↵ = baris baru.
+  6. PINDAH KOLOM: papan tetap terbuka; kolom yang tertutup papan
+     otomatis DIGULIR ke tengah. Tutup dialog -> papan ikut hilang.
+  7. PC: keyboard fisik tetap normal, papan TIDAK muncul. Admin
+     (Ruang Kendali) sengaja TIDAK dipasangi papan.
+  8. Regresi: pinch halaman mati & zoom media Detail (R61), dual pane
+     R60, Quick Look R59; admin memuat versi 2.60.
+
+Selesai: 2026-10-29T04:08:50.015Z (exit 0)

@@ -1,0 +1,95 @@
+== R70 PATCHER — OFFLINE RAPI (service worker v17: app shell selalu segar) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 8 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 46 berkas ==
+[OK] GUARD lolos (46 berkas basis utuh — worker + klien + R69 tak tersentuh R70)
+
+== GERBANG 2c: syarat basis = pasca-R69 (v2.67) ==
+  settings.ts sha16 2a8948a96d05957a -> v2.67 pasca-R69 (gubernur performa) — BASIS YANG BENAR utk R70
+
+== GERBANG 2b: precheck per berkas (basis v2.67 / re-run v2.68) ==
+  public/sw.js -> BASIS v2.67 live (sw.js v16 — tak tersentuh R57-R69) (05a63541955e5fe2) -> backup .r70 lalu timpa
+  src/App.tsx -> BASIS v2.67 live (tak tersentuh R67-R69) (80c6954c72263608) -> backup .r70 lalu timpa
+  src/lib/toast.ts -> BASIS v2.67 live (tak tersentuh R57-R69) (576baf5f9c0c81af) -> backup .r70 lalu timpa
+  src/lib/api.ts -> BASIS v2.67 live (tak tersentuh R57-R69) (7091df92fb4c7bb3) -> backup .r70 lalu timpa
+  src/screens/GalleryScreen.tsx -> BASIS v2.67 live (tak tersentuh R57-R69) (1d8f60de814a71d0) -> backup .r70 lalu timpa
+  src/styles/app.css -> BASIS v2.66 (R68 — rel lanskap) (fc30afe45aa9c50a) -> backup .r70 lalu timpa
+  src/lib/settings.ts -> BASIS v2.67 (R69) (2a8948a96d05957a) -> backup .r70 lalu timpa
+  tests/toast.test.ts -> HILANG (memang baru — wajar) -> pasang baru
+
+Jeda 3 detik (R70_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] public/sw.js -> .r70 (keep-first)
+  [PASANG] public/sw.js (9600B, sha16 dc09dcfeb3898cad) — MODIF R70 — SW v17: app shell ('/' & '/admin') disegarkan otomatis (install + navigasi sukses throttle 30 mnt + ketukan halaman); html baru hanya dipasang bila semua aset siap; fallback navigasi per-path (/admin -> admin; jalur lain -> halaman offline jujur); GC aset build lama; URL berquery tak pernah disimpan; /api/branding* (nama/ikon/manifest) boleh offline
+  [BACKUP] src/App.tsx -> .r70 (keep-first)
+  [PASANG] src/App.tsx (18028B, sha16 10a42dda032512a6) — MODIF R70 — banner offline global satu baris (.offban, data aman di perangkat + sinkron otomatis) di semua layar; efek ketuk 'refresh-shell' ke service worker saat aplikasi dibuka & saat controller berganti
+  [BACKUP] src/lib/toast.ts -> .r70 (keep-first)
+  [PASANG] src/lib/toast.ts (1459B, sha16 f66eaa98fb380738) — MODIF R70 — toast anti-banjir: pesan identik yang berulang TIDAK menumpuk (entri lama diperpanjang umurnya), tumpukan dibatasi 4 (terlama terdorong keluar) — meredam deretan error saat offline
+  [BACKUP] src/lib/api.ts -> .r70 (keep-first)
+  [PASANG] src/lib/api.ts (10965B, sha16 e2c57cf73226f79a) — MODIF R70 — pesan kegagalan jaringan jujur & menenangkan saat offline (offlineMsg: 'data tetap aman di perangkat, sinkron otomatis saat tersambung') di call()/fetchContent/putContent — sesuai arsitektur lokal-dulu
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r70 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (188122B, sha16 d550882f3289552f) — MODIF R70 — sel galeri foto yang hanya ada di cloud (diambil perangkat lain) tanpa pratinjau tersimpan kini tampil kartu 'Di cloud' (ikon CloudOff) yang rapi — bukan kotak gelap kosong yang terkesan rusak
+  [BACKUP] src/styles/app.css -> .r70 (keep-first)
+  [PASANG] src/styles/app.css (86170B, sha16 c5764fbaf2c312cf) — MODIF R70 — append idempoten: .offban (banner offline, garis aksen warn + titik berdenyut) + .cell-ph (kartu placeholder 'Di cloud')
+  [BACKUP] src/lib/settings.ts -> .r70 (keep-first)
+  [PASANG] src/lib/settings.ts (15765B, sha16 fa54128ae9549124) — MODIF R70 — APP_VERSION 2.67 -> 2.68 (offline rapi: SW v17 shell segar + banner offline + toast anti-banjir + pesan offline jujur + kartu Di cloud)
+  [PASANG] tests/toast.test.ts (3082B, sha16 0f554641d5414dd2) — BARU R70 — 8 uji: dedup pesan identik, jenis beda tetap terpisah, perpanjangan umur, batas tumpukan 4 + pengatur waktu entri terdorong, subscribe/unsubscribe
+
+== LANGKAH 4: vitest (336 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (336 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-_4L7bz_S.js (bundel baru) (status 200)
+  [OK] GET /sw.js (harus v17) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+[OK] asap 9 titik lolos
+
+== RINGKASAN R70 ==
+Terpasang : 8 file
+Skip      : 0 file (sudah versi R70)
+STATUS: SUKSES — R70 klien terpasang & terdeploy.
+
+PENTING PASCA-PASANG: SW v17 baru mengambil alih saat perangkat membuka
+aplikasi ONLINE satu kali (itu saat browser memasang sw.js baru + shell
+segar ter-cache). Setelah itu, offline selalu membuka build TERBARU yang
+pernah dibuka online — bukan lagi build dari saat PWA pertama dipasang.
+
+Uji manual offline (pakai HP staf, setelah buka online 1x pasca-R70):
+  1. Mode pesawat TANPA menutup aplikasi: banner satu baris muncul di
+     atas — "Offline — foto & data aman di perangkat..." — UI tetap rapi.
+  2. Mode pesawat + TUTUP aplikasi + buka lagi: aplikasi tetap terbuka
+     utuh (bukan layar kosong / tampilan lama). Foto lokal tampil normal.
+  3. Galeri offline: foto dari perangkat lain yang belum pernah dibuka
+     tampil kartu "Di cloud" yang rapi (bukan kotak gelap kosong).
+  4. Ambil foto saat offline: tetap tersimpan & masuk antre (chip kamera
+     "N antre"); tersambung lagi = unggah otomatis, banner hilang sendiri.
+  5. Pesan error yang sama berulang tak lagi menumpuk (maksimal 4 toast).
+  6. PC: buka /admin lalu matikan koneksi + muat ulang — halaman admin
+     tetap terbuka (login admin tetap butuh koneksi — wajar).
+
+Rollback: pulihkan .r70 (cp file.r70 file) utk 7 berkas modifikasi +
+hapus tests/toast.test.ts, lalu npm run build && npx wrangler deploy.
+
+Selesai: 2026-10-31T04:47:15.714Z (exit 0)

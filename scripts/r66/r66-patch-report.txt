@@ -1,0 +1,70 @@
+== R66 PATCHER — lanskap kamera rapi (HP/tablet mendatar) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 2 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 48 berkas ==
+[OK] GUARD lolos (48 berkas basis utuh — worker + klien v2.63 live)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/styles/app.css -> BASIS v2.63 (4b344daa4e897dca) -> backup .r66 lalu timpa
+  src/lib/settings.ts -> BASIS v2.63 (34ba1a72c781f152) -> backup .r66 lalu timpa
+
+Jeda 3 detik (R66_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] src/styles/app.css -> .r66 (keep-first)
+  [PASANG] src/styles/app.css (85241B, sha16 d3adafba061e2576) — MODIF — blok R66: rail kanan jangkar bawah-kanan (tambal bug R37 melebar penuh), kolom kiri tunggal PRO->histogram->tombol, meter puncak sejajar histogram, banner langsing, Frame padat, rana digesur, guard layar <=348px
+  [BACKUP] src/lib/settings.ts -> .r66 (keep-first)
+  [PASANG] src/lib/settings.ts (14293B, sha16 e72397c5299e53ad) — MODIF — APP_VERSION 2.63 -> 2.64
+
+== LANGKAH 4: vitest (300 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (300 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-CUl9oxqy.js (bundel baru) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R66 ==
+Terpasang : 2 file
+Skip      : 0 file (sudah versi R66)
+STATUS: SUKSES — R66 klien terpasang & terdeploy.
+
+Uji manual R66 (HP/tablet — pakai perangkat yang tadi tampilannya berantakan):
+  1. Putar HP/tablet ke MENDATAR di layar Kamera: tombol PRO, histogram,
+     dan kolom thumbnail/mic/remote kini tertata rapi sebagai SATU
+     kolom kiri (PRO paling atas, histogram di bawahnya, tombol di bawah
+     lagi) — TIDAK ada yang bertumpuk.
+  2. Tombol lampu/grid/ganti-kamera kini jadi kelompok pil di KANAN-
+     BAWAH dekat tombol rana oranye (dulu melayang di tengah layar).
+  3. Rekam video sebentar: tombol "Frame" ramping, meter puncak muncul
+     sejajar histogram, tak menabrak apa pun.
+  4. Tegakkan kembali: layar kamera potret TIDAK berubah sama sekali.
+  5. PC/laptop (>=960px): layar kamera landscape tak disentuh (tetap
+     seperti sebelumnya).
+  6. Banner "Dokumentasi umum..." kini langsing satu baris.
+
+Rollback: pulihkan .r66 (cp file.r66 file) untuk app.css & settings.ts,
+lalu npm run build && npx wrangler deploy.
+
+Selesai: 2026-10-30T02:06:21.421Z (exit 0)

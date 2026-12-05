@@ -1,0 +1,104 @@
+== R63 PATCHER — batch 6c: gerbang perangkat (nama sah + PWA sebelum boleh menulis) ==
+Root: /opt/fcam-rebuilt (deteksi ROBUST via lokasi skrip (/opt/fcam-rebuilt/scripts/r63))
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 20 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 51 berkas ==
+[OK] GUARD lolos (51 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  worker/src/gate.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/migrations/0018_device_gate.sql -> R63 TERPASANG -> skip (idempoten)
+  src/lib/devicegate.ts -> R63 TERPASANG -> skip (idempoten)
+  tests/gate.test.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/auth.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/data.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/uploads.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/folders.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/sync.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/photocopy.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/shutter.ts -> R63 TERPASANG -> skip (idempoten)
+  worker/src/live.ts -> R63 TERPASANG -> skip (idempoten)
+  src/lib/api.ts -> R63 TERPASANG -> skip (idempoten)
+  src/App.tsx -> R63 TERPASANG -> skip (idempoten)
+  src/screens/AuthScreen.tsx -> R63 TERPASANG -> skip (idempoten)
+  src/screens/SettingsScreen.tsx -> R63 TERPASANG -> skip (idempoten)
+  src/screens/GalleryScreen.tsx -> R63 TERPASANG -> skip (idempoten)
+  src/lib/sync.ts -> R63 TERPASANG -> skip (idempoten)
+  src/styles/app.css -> R63 TERPASANG -> skip (idempoten)
+  src/lib/settings.ts -> R63 TERPASANG -> skip (idempoten)
+
+Jeda 3 detik (R63_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+
+== LANGKAH 4: VITEST DILEWATI (R63_SKIP_TESTS=1) ==
+
+== LANGKAH 5: BUILD DILEWATI (R63_SKIP_BUILD=1) ==
+
+== LANGKAH 6: migrasi D1 (0018 gerbang perangkat — SEBELUM deploy) ==
+$ npx wrangler d1 migrations apply sekolah-lens-v2 --remote
+[OK] LANGKAH 6: migrasi D1 (0018 gerbang perangkat — SEBELUM deploy) sukses
+
+== LANGKAH 7: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 7: deploy (wrangler deploy) sukses
+
+== LANGKAH 8: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / memuat meta maximum-scale=1 (regresi R61: pinch browser mati)
+  [OK] GET /assets/main-378GyxXk.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.61
+  [OK] bundel baru memuat gerbang perangkat (device_gate)
+  [OK] bundel baru memuat mode terbatas (banner)
+  [OK] bundel baru memuat gerbang keyboard sentuh (pointer: coarse — regresi R62)
+  [OK] CSS baru memuat banner gerbang (.gban)
+  [OK] CSS baru memuat gaya keyboard (.kbdk — regresi R62)
+  [OK] GET /api/system/status (status 200)
+  [OK] GET /api/device/gate tanpa sesi (401) — gerbang R63 (status 401)
+  [OK] GET /api/folders tanpa sesi (401) — regresi R22+R59 (status 401)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 13 titik lolos
+
+== RINGKASAN R63 ==
+Terpasang : 0 file
+Skip      : 20 file (sudah versi R63)
+Migrasi   : 0018_device_gate.sql (device_gate + sessions.gate_ok/gate_deadline; sesi & perangkat lama otomatis dikecualikan)
+STATUS: SUKSES — gerbang perangkat terpasang & terdeploy.
+
+Uji manual R63 (HP Android BARU/dua-duanya + PC):
+  PENTING: perangkat yang SUDAH dipakai (punya sesi sebelum deploy)
+  otomatis DIKECUALIKAN — semua uji mode terbatas butuh perangkat baru
+  (atau: hapus data situs / Incognito utk membuat device_id baru).
+  1. MODE TERBATAS: Incognito + login (kode+PIN) tanpa nama perangkat
+     => banner kuning "Mode terbatas" muncul di atas layar + hitung
+     mundur 3:00; galeri KABUR (thumbnail samar); klik kartu => info
+     "media hanya tampilan kabur".
+  2. TULIS DIBLOKIR SERVER: jepret foto di mode terbatas => foto AMAN
+     di perangkat (status gagal unggah dgn pesan gerbang), TIDAK naik
+     ke cloud; hapus/ubah nama foto & folder juga ditolak.
+  3. LANGKAH 1 — NAMA: Pengaturan > Identitas perangkat > tulis nama
+     jelas (cth "HP Ustaz Ahmad - SMP") > Simpan => banner: langkah
+     nama jadi CENTANG. (Pesan TIDAK pernah menyebut panjang minimum.)
+  4. LANGKAH 2 — PASANG: menu browser > Pasang aplikasi / Tambahkan
+     ke layar utama > buka aplikasi terpasang > "Periksa ulang" =>
+     banner HILANG, galeri jelas, unggahan tertahan otomatis naik.
+  5. TIMER: biarkan mode terbatas lewat 3 menit => otomatis KELUAR +
+     pesan "Waktu pengaturan perangkat habis"; login lagi => jendela
+     3 menit baru terbuka.
+  6. PERANGKAT LAMA: HP/PC yang sudah dipakai sebelumnya => TIDAK ADA
+     perubahan apa pun (banner tak muncul, tulis langsung jalan).
+  7. PC/LAPTOP: sama seperti HP (jawaban #1) — Chrome/Edge: pasang via
+     menu browser; Safari macOS: File > Tambah ke Dock. Firefox desktop
+     TIDAK BISA memasang PWA => selalu mode terbatas (gunakan Chrome/Edge).
+  8. Regresi: keyboard dalam aplikasi R62 (ketik nama perangkat => papan
+     aplikasi muncul, viewport diam), pinch R61, dual pane R60, admin
+     memuat versi 2.61.
+
+Selesai: 2026-10-29T05:00:46.344Z (exit 0)

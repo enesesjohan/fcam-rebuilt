@@ -1,0 +1,31 @@
+{
+  "name": "sekolah-lens-v2",
+  "private": true,
+  "version": "2.96.0",
+  "type": "module",
+  "scripts": {
+    "icons": "node scripts/make-icons.mjs",
+    "build": "node scripts/make-icons.mjs && tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json",
+    "db:migrate": "wrangler d1 migrations apply sekolah-lens-v2 --local",
+    "start": "npm run db:migrate && wrangler dev --port 8099 --ip 0.0.0.0",
+    "test": "vitest run",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "idb": "^8.0.0",
+    "lucide-react": "^0.460.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250109.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.0",
+    "vitest": "^2.1.8",
+    "wrangler": "4.86.0"
+  }
+}

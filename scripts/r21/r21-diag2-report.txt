@@ -1,0 +1,313 @@
+========================================================
+ R21 DIAG-2 - lengkapan DIAG-1
+========================================================
+
+[A] share.ts LIVE - apiCandidates + apiCandImg (baris 545-612)
+ 545	  ]);
+ 546	  return json({ ok: true });
+ 547	}
+ 548	
+ 549	async function apiCandidates(req: Request, env: any, sess: StaffSession): Promise<Response> {
+ 550	  if (!sess.workspaceId) return bad('Sesi tidak terikat workspace', 403, 'forbidden');
+ 551	  const t = R17CFG.tables;
+ 552	  const pc = t.photoCols;
+ 553	  const u = new URL(req.url);
+ 554	  const q = (u.searchParams.get('q') || '').trim().slice(0, 100);
+ 555	  let limit = Math.floor(Number(u.searchParams.get('limit') || '60'));
+ 556	  if (!Number.isFinite(limit) || limit < 1) limit = 60;
+ 557	  if (limit > 120) limit = 120;
+ 558	  let offset = Math.floor(Number(u.searchParams.get('offset') || '0'));
+ 559	  if (!Number.isFinite(offset) || offset < 0) offset = 0;
+ 560	  if (offset > 100000) offset = 100000;
+ 561	
+ 562	  let where = ident(pc.ws!) + ' = ?';
+ 563	  const params: unknown[] = [sess.workspaceId];
+ 564	  if (pc.deleted) where += ' AND (' + ident(pc.deleted) + ' IS NULL OR ' + ident(pc.deleted) + " IN (0, '0', '', 'false'))";
+ 565	  if (q) {
+ 566	    params.push('%' + q.replace(/[%_]/g, function (c) { return c === '%' ? '\\%' : '\\_'; }) + '%');
+ 567	    where += ' AND ' + ident(pc.file) + " LIKE ? ESCAPE '\\'";
+ 568	  }
+ 569	  const orderCol = pc.taken ? ident(pc.taken) : 'rowid';
+ 570	  const selCol = pc.taken ? ident(pc.taken) : 'NULL';
+ 571	  const rows = await db(env)
+ 572	    .prepare(
+ 573	      'SELECT ' + ident(pc.id) + ' AS id, ' + ident(pc.file) + ' AS file, ' + selCol + ' AS taken' +
+ 574	        ' FROM ' + ident(t.photos) + ' WHERE ' + where +
+ 575	        ' ORDER BY ' + orderCol + ' DESC LIMIT ? OFFSET ?'
+ 576	    )
+ 577	    .bind(...params, limit, offset)
+ 578	    .all<any>();
+ 579	  const total = await db(env)
+ 580	    .prepare('SELECT COUNT(*) AS n FROM ' + ident(t.photos) + ' WHERE ' + where)
+ 581	    .bind(...params)
+ 582	    .first<any>();
+ 583	  const items = (rows.results || []).map(function (r) {
+ 584	    return { id: String(r.id), file: r.file == null ? '' : String(r.file), taken: r.taken == null ? null : Number(r.taken) };
+ 585	  });
+ 586	  return json({ ok: true, items: items, total: total ? Number(total.n) || 0 : items.length });
+ 587	}
+ 588	
+ 589	async function apiCandImg(req: Request, env: any, sess: StaffSession, photoId: string): Promise<Response> {
+ 590	  if (!sess.workspaceId) return bad('Sesi tidak terikat workspace', 403, 'forbidden');
+ 591	  const t = R17CFG.tables;
+ 592	  const pc = t.photoCols;
+ 593	  const row = await db(env)
+ 594	    .prepare(
+ 595	      'SELECT ' + ident(pc.id) + ' AS id, ' + ident(pc.file) + ' AS file, ' + ident(pc.key || pc.file) + ' AS k' +
+ 596	        ' FROM ' + ident(t.photos) + ' WHERE ' + ident(pc.id) + ' = ? AND ' + ident(pc.ws!) + ' = ? LIMIT 1'
+ 597	    )
+ 598	    .bind(photoId, sess.workspaceId)
+ 599	    .first<any>();
+ 600	  if (!row) return bad('Foto tidak ditemukan', 404, 'not_found');
+ 601	  return servePhoto(req, env, String(row.k || ''), String(row.file || ''));
+ 602	}
+ 603	
+ 604	// ---------------------------------------------------------------------------
+ 605	// API publik
+ 606	// ---------------------------------------------------------------------------
+ 607	async function apiMeta(env: any, id: string): Promise<Response> {
+ 608	  const a = await getAlbum(env, id);
+ 609	  if (!a) return bad('Album tidak ditemukan', 404, 'not_found');
+ 610	  const status = albumStatus(a.revoked, a.expires_at, !!a.pin_hash);
+ 611	  if (status === 'revoked') return json({ status: 'revoked' });
+ 612	  if (status === 'expired') return json({ status: 'expired' });
+
+[B] sharepages.ts LIVE - baris 1-227 (hanya bila BEDA vs basis)
+SHAREPAGES BEDA (c73cda865befe3b5824f3972c4e7b2d93aa1150e3efaf4ffaf4521af091a3891) - dump baris 1-227:
+   1	// ============================================================================
+   2	// R17 - Album Berbagi: halaman mandiri (tanpa dependensi eksternal).
+   3	//   renderStaffPage()  ->  /s        (pusat album, khusus staf)
+   4	//   renderAlbumPage()  ->  /s/<id>   (album publik untuk wali murid)
+   5	// Token __API_PREFIX__ diganti saat runtime oleh share.ts.
+   6	// Berkas ini sengaja bebas anotasi TypeScript sehingga juga bisa diuji sebagai JS murni.
+   7	// ============================================================================
+   8	
+   9	const CSS = `
+  10	:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--mut:#68737f;--line:#e4e8ee;--acc:#e8590c;--acc2:#f08c4a;--bad:#c92a2a;--r:16px}
+  11	*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  12	[hidden]{display:none!important}
+  13	html,body{margin:0;padding:0}
+  14	body{background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  15	a{color:var(--acc);text-decoration:none}
+  16	h3{margin:0;line-height:1.25;font-size:17px}
+  17	.hdr{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  18	.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  19	.logo svg{width:19px;height:19px}
+  20	.tt{font-weight:800;font-size:16px;letter-spacing:.2px}
+  21	.sub{font-size:12px;color:var(--mut);margin-top:1px}
+  22	.sp{flex:1}
+  23	.wrap{max-width:720px;margin:0 auto;padding:16px}
+  24	.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:11px 16px;font:600 15px/1 inherit;background:var(--acc);color:#fff;cursor:pointer;transition:transform .06s,opacity .15s;text-decoration:none}
+  25	.btn:active{transform:scale(.97)}
+  26	.btn:disabled{opacity:.5;cursor:default}
+  27	.btn.gh{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  28	.btn.dgr{background:#fff;color:var(--bad);border:1px solid #f0c9c9}
+  29	.btn.sm{padding:8px 12px;font-size:13px;border-radius:10px}
+  30	.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  31	.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  32	.mut{color:var(--mut)}.sm{font-size:13px}
+  33	.note{background:#fff8f3;border:1px solid #ffe3d0;color:#a4500f;border-radius:12px;padding:10px 14px;font-size:13px;margin:12px 0}
+  34	.chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+  35	.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  36	.stt{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
+  37	.stt.okk{background:#e9f7ee;color:#2b8a3e}
+  38	.stt.bdd{background:#fdeeee;color:var(--bad)}
+  39	input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:15px inherit;background:#fff;color:var(--ink)}
+  40	input:focus{outline:2px solid #ffd9bf;border-color:var(--acc)}
+  41	label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:14px 0 6px}
+  42	.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  43	.tile{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#e9edf1;cursor:pointer;border:2px solid transparent}
+  44	.tile img{width:100%;height:100%;object-fit:cover;display:block}
+  45	.tile.sel{border-color:var(--acc)}
+  46	.tick{position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;display:none;align-items:center;justify-content:center}
+  47	.tick svg{width:12px;height:12px}
+  48	.tile.sel .tick{display:flex}
+  49	.tile.dead{display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:11px;text-align:center;padding:4px;border:0}
+  50	.alb{margin-bottom:12px}
+  51	.lnk{display:flex;gap:8px;margin:10px 0}
+  52	.lnk input{flex:1;font-size:13px;color:var(--mut)}
+  53	.acts{justify-content:flex-end}
+  54	#sheetBack{position:fixed;inset:0;background:rgba(20,26,34,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+  55	#sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+  56	.bar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);margin:12px -18px calc(-18px - env(safe-area-inset-bottom));padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;justify-content:space-between}
+  57	#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1c2733;color:#fff;border-radius:999px;padding:10px 18px;font-size:14px;z-index:60;max-width:88vw;text-align:center}
+  58	.state{display:flex;align-items:center;justify-content:center;min-height:46vh;color:var(--mut);text-align:center;flex-direction:column;gap:10px}
+  59	.state .big{font-size:44px;font-weight:800;color:#d8dee6;line-height:1}
+  60	.dots{display:flex;gap:12px;justify-content:center;margin:18px 0}
+  61	.dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);background:#fff}
+  62	.dot.fill{background:var(--acc);border-color:var(--acc)}
+  63	.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:300px;margin:0 auto}
+  64	.key{height:60px;border-radius:14px;border:1px solid var(--line);background:#fff;font:600 22px inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  65	.key:active{background:#f1f3f6}
+  66	.key.ghost{border:0;background:transparent;cursor:default}
+  67	.key svg{width:22px;height:22px}
+  68	.shake{animation:sh .3s}
+  69	@keyframes sh{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  70	.errmsg{color:var(--bad);font-size:13px;text-align:center;min-height:20px;margin-top:10px}
+  71	.cd{background:#fff4e6;color:#d9480f;font-size:12px;font-weight:700;border-radius:999px;padding:5px 11px;white-space:nowrap}
+  72	.ft{text-align:center;color:var(--mut);font-size:12px;padding:26px 0 34px}
+  73	#lb{position:fixed;inset:0;background:#0b0e12;z-index:50;display:flex;flex-direction:column}
+  74	.lbTop{display:flex;align-items:center;gap:10px;padding:12px 14px;padding-top:calc(12px + env(safe-area-inset-top));color:#fff}
+  75	.lbTop button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:9px 14px;font:600 14px inherit;cursor:pointer}
+  76	.lbMid{flex:1;display:flex;align-items:center;justify-content:center;position:relative;min-height:0}
+  77	#lbImg{max-width:100%;max-height:100%;object-fit:contain}
+  78	.lbNav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:50%;width:42px;height:42px;font-size:22px;cursor:pointer;z-index:2}
+  79	.lbNav.prev{left:8px}.lbNav.next{right:8px}
+  80	.lbCap{color:#c8cfd8;font-size:12px;text-align:center;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+  81	@media (min-width:600px){.wrap{padding:24px}.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+  82	`;
+  83	
+  84	const LOGO_SVG =
+  85	  '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
+  86	
+  87	const CHECK_SVG =
+  88	  '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+  89	
+  90	const BACK_SVG =
+  91	  '<svg viewBox="0 0 24 24" fill="none" stroke="#51606f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5v14H8l-5-5V5z"/><path d="M21 19l-9-9"/></svg>';
+  92	
+  93	function shell(title: string, body: string, js: string): string {
+  94	  return (
+  95	    '<!doctype html>\n<!-- R17-PAGE -->\n<html lang="id">\n<head>\n' +
+  96	    '<meta charset="utf-8">' +
+  97	    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' +
+  98	    '<meta name="robots" content="noindex, nofollow">' +
+  99	    '<meta name="referrer" content="no-referrer">' +
+ 100	    '<meta name="theme-color" content="#e8590c">' +
+ 101	    '<title>' + title + '</title>' +
+ 102	    '<style>' + CSS + '</style>\n</head>\n<body>\n' + body + '\n<script>\n' + js + '\n</script>\n</body>\n</html>'
+ 103	  );
+ 104	}
+ 105	
+ 106	// ---------------------------------------------------------------------------
+ 107	// HALAMAN STAF (/s) -- daftar album, buat album, perpanjang, cabut, hapus
+ 108	// ---------------------------------------------------------------------------
+ 109	export function renderStaffPage(): string {
+ 110	  const body = `
+ 111	<!-- R17-STAFF -->
+ 112	<header class="hdr">
+ 113	  <div class="logo">${LOGO_SVG}</div>
+ 114	  <div><div class="tt">Album Berbagi</div><div class="sub">FOCAS &middot; Sekolah Lens</div></div>
+ 115	  <div class="sp"></div>
+ 116	  <a class="btn gh sm" href="/">Buka Aplikasi</a>
+ 117	</header>
+ 118	<main class="wrap">
+ 119	  <div id="gate" hidden>
+ 120	    <div class="card state"><div class="big">FOCAS</div><b>Khusus staf</b>
+ 121	      <p class="sm mut" style="margin:0">Halaman ini memerlukan sesi login staf.<br>
+ 122	      Buka aplikasi FOCAS, login, lalu kembali ke halaman ini<br>(gunakan browser yang sama dengan yang dipakai login).</p>
+ 123	      <div class="row" style="justify-content:center;margin-top:6px">
+ 124	        <a class="btn" href="/">Buka Aplikasi FOCAS</a>
+ 125	        <button class="btn gh" id="retryBtn">Coba Lagi</button>
+ 126	      </div>
+ 127	    </div>
+ 128	  </div>
+ 129	  <div id="main" hidden>
+ 130	    <div class="row" style="justify-content:space-between">
+ 131	      <button class="btn" id="newBtn">+ Album Baru</button>
+ 132	      <span class="sm mut" id="countTxt"></span>
+ 133	    </div>
+ 134	    <div class="note">Tautan album bisa dibuka siapa saja yang memilikinya &mdash; bagikan hanya kepada wali yang berkenan. Mode <b>tanpa batas waktu</b> wajib memakai PIN 6 digit.</div>
+ 135	    <div id="list"></div>
+ 136	  </div>
+ 137	</main>
+ 138	<div id="sheetBack" hidden><div id="sheet"></div></div>
+ 139	<div id="toast" hidden></div>`;
+ 140	
+ 141	  const js = `
+ 142	var API = "__API_PREFIX__";
+ 143	var CHECK = '${CHECK_SVG}';
+ 144	function $(s){ return document.querySelector(s); }
+ 145	function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+ 146	function fmtT(ts){ if (!ts) return '-'; var d = new Date(Number(ts)); return d.toLocaleDateString('id-ID',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}); }
+ 147	function fmtLeft(ms){ ms = Math.max(0, ms); var m = Math.floor(ms/60000); if (m < 60) return m + ' menit'; var h = Math.floor(m/60); if (h < 48) return h + ' jam ' + (m%60) + ' mnt'; return Math.floor(h/24) + ' hari'; }
+ 148	function toast(msg){ var t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(function(){ t.hidden = true; }, 2600); }
+ 149	function fallbackCopy(txt){ var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta); }
+ 150	function copyText(txt){ if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function(){ toast('Tautan disalin'); }, function(){ fallbackCopy(txt); toast('Tautan disalin'); }); } else { fallbackCopy(txt); toast('Tautan disalin'); } }
+ 151	var DUR = [[30,'30 menit'],[60,'1 jam'],[180,'3 jam'],[360,'6 jam'],[720,'12 jam'],[1440,'1 hari'],[4320,'3 hari'],[10080,'7 hari'],[43200,'30 hari'],[null,'Tanpa batas (PIN)']];
+ 152	var EXT = [[60,'+1 jam'],[360,'+6 jam'],[1440,'+24 jam'],[4320,'+3 hari'],[10080,'+7 hari'],[43200,'+30 hari']];
+ 153	function init(){
+ 154	  $('#gate').hidden = true; $('#main').hidden = true;
+ 155	  fetch(API + '/list').then(function(r){
+ 156	    if (r.status === 401) { $('#gate').hidden = false; return null; }
+ 157	    if (!r.ok) throw new Error('HTTP ' + r.status);
+ 158	    return r.json();
+ 159	  }).then(function(j){
+ 160	    if (!j) return;
+ 161	    render(j.albums || []);
+ 162	  }).catch(function(){ $('#gate').hidden = false; });
+ 163	}
+ 164	function chipFor(a){
+ 165	  if (a.status === 'revoked') return '<span class="stt bdd">Dicabut</span>';
+ 166	  if (a.status === 'expired') return '<span class="stt bdd">Berakhir</span>';
+ 167	  if (a.status === 'pin') return '<span class="stt okk">Aktif &middot; PIN</span>';
+ 168	  return '<span class="stt okk">Aktif</span>';
+ 169	}
+ 170	function card(a){
+ 171	  var url = location.origin + a.url;
+ 172	  var exp = a.expires_at ? ' &middot; berakhir ' + fmtT(a.expires_at) + ' (sisa ' + fmtLeft(a.expires_at - Date.now()) + ')' : ' &middot; tanpa batas (PIN)';
+ 173	  var acts = '<button class="btn gh sm" data-act="copy">Salin</button><button class="btn gh sm" data-act="open">Buka</button>';
+ 174	  if (a.expires_at && a.status !== 'revoked') acts += '<button class="btn gh sm" data-act="ext">Perpanjang</button>';
+ 175	  if (a.status === 'active' || a.status === 'pin') acts += '<button class="btn dgr sm" data-act="rev">Cabut</button>';
+ 176	  acts += '<button class="btn dgr sm" data-act="del">Hapus</button>';
+ 177	  return '<div class="card alb" data-id="' + a.id + '" data-url="' + url + '">' +
+ 178	    '<div class="row" style="justify-content:space-between"><h3>' + esc(a.title) + '</h3>' + chipFor(a) + '</div>' +
+ 179	    '<div class="sm mut" style="margin-top:6px">' + a.count + ' foto &middot; dibuat ' + fmtT(a.created_at) + exp + '</div>' +
+ 180	    '<div class="lnk"><input readonly value="' + url + '"><button class="btn gh sm" data-act="copy">Salin</button></div>' +
+ 181	    '<div class="row acts">' + acts + '</div></div>';
+ 182	}
+ 183	function render(albums){
+ 184	  $('#main').hidden = false;
+ 185	  $('#countTxt').textContent = albums.length + ' album';
+ 186	  var h = '';
+ 187	  for (var i = 0; i < albums.length; i++) h += card(albums[i]);
+ 188	  $('#list').innerHTML = h || '<div class="card state"><div class="big">0</div><b>Belum ada album</b><p class="sm mut" style="margin:0">Ketuk tombol Album Baru untuk membuat tautan galeri untuk wali murid.</p></div>';
+ 189	}
+ 190	 $('#list').addEventListener('click', function(ev){
+ 191	  var b = ev.target.closest('button'); if (!b) return;
+ 192	  var c = b.closest('.alb'); if (!c) return;
+ 193	  var id = c.getAttribute('data-id'), url = c.getAttribute('data-url'), act = b.getAttribute('data-act');
+ 194	  if (act === 'copy') copyText(url);
+ 195	  else if (act === 'open') window.open(url, '_blank');
+ 196	  else if (act === 'ext') extendSheet(id);
+ 197	  else if (act === 'rev') { if (confirm('Cabut tautan ini? Penerima tidak akan bisa membukanya lagi.')) post('/revoke', { id: id }); }
+ 198	  else if (act === 'del') { if (confirm('Hapus album ini? Foto asli TIDAK ikut terhapus dari arsip sekolah.')) post('/delete', { id: id }); }
+ 199	});
+ 200	function post(path, body){
+ 201	  fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+ 202	    .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
+ 203	    .then(function(res){
+ 204	      if (!res.ok) { toast(res.j.message || 'Gagal'); return; }
+ 205	      toast('Berhasil'); closeSheet(); init();
+ 206	    })
+ 207	    .catch(function(){ toast('Koneksi bermasalah'); });
+ 208	}
+ 209	function openSheet(html){ $('#sheet').innerHTML = html; $('#sheetBack').hidden = false; }
+ 210	function closeSheet(){ $('#sheetBack').hidden = true; $('#sheet').innerHTML = ''; }
+ 211	 $('#sheetBack').addEventListener('click', function(ev){ if (ev.target === this) closeSheet(); });
+ 212	var st = { title: '', dur: 1440, pin: '' };
+ 213	 $('#newBtn').addEventListener('click', step1);
+ 214	function durChips(sel){
+ 215	  var h = '';
+ 216	  for (var i = 0; i < DUR.length; i++) h += '<button class="chip' + (DUR[i][0] === sel ? ' on' : '') + '" data-dur="' + (DUR[i][0] === null ? '' : DUR[i][0]) + '">' + DUR[i][1] + '</button>';
+ 217	  return '<div class="row" id="durChips">' + h + '</div>';
+ 218	}
+ 219	function step1(){
+ 220	  st = { title: '', dur: 1440, pin: '' };
+ 221	  openSheet(
+ 222	    '<h3>Album Baru</h3>' +
+ 223	    '<label for="fTitle">Judul album</label>' +
+ 224	    '<input id="fTitle" maxlength="80" placeholder="mis. Kegiatan Outing Class RA A1">' +
+ 225	    '<label>Masa berlaku tautan (maks 30 hari)</label>' + durChips(st.dur) +
+ 226	    '<div id="pinWrap"><label for="fPin">PIN 6 digit (wajib untuk mode tanpa batas)</label>' +
+ 227	    '<input id="fPin" inputmode="numeric" maxlength="6" placeholder="contoh: 418702"></div>' +
+
+[C] VERDIK HASH - dihitung ulang
+validation.ts  = OK (a93050e3, 117 brs pasca-R20)
+uploads.ts     = OK (b32fcec1, 225 brs pasca-R20)
+sharepages.ts  = BEDA (dump ada di [B])
+share.ts       = live tak terprakira (by design R17) - cek jangkar:
+  jumlah baris-map listPhotos+apiCandidates (harap 2): 2
+  R17VERSION: r17.2
+
+SELESAI - kirim seluruh isi laporan ini kembali.

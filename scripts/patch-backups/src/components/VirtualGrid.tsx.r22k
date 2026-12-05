@@ -1,0 +1,64 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+const GAP = 2;        // jarak antarsel (px)
+const OVERSCAN = 4;   // baris cadangan di luar layar agar scroll mulus
+
+/**
+ * Galeri ribuan foto tanpa berat: hanya sel yang terlihat (plus cadangan) yang dirender.
+ * Kolom menyesuaikan lebar layar; sel dibuat lebih besar di layar PC agar nyaman dilihat.
+ */
+export function VirtualGrid<T>({
+  items, render, keyOf, ariaLabel,
+}: {
+  items: T[];
+  render: (item: T, index: number) => ReactNode;
+  keyOf: (item: T, index: number) => string;
+  ariaLabel: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [vh, setVh] = useState(640);
+  const [cw, setCw] = useState(360);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const onScroll = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; setScrollTop(el.scrollTop); });
+    };
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const ro = new ResizeObserver(() => { setVh(el.clientHeight); setCw(el.clientWidth); });
+    ro.observe(el);
+    setVh(el.clientHeight); setCw(el.clientWidth);
+    return () => { el.removeEventListener('scroll', onScroll); ro.disconnect(); if (raf) cancelAnimationFrame(raf); };
+  }, []);
+
+  const minCell = cw >= 700 ? 150 : 110; // sel besar untuk PC, kecil untuk HP
+  const cols = Math.max(1, Math.floor((cw + GAP) / (minCell + GAP)));
+  const step = Math.max(1, (cw + GAP) / cols); // lebar sel + jarak antarkolom
+  const rows = Math.ceil(items.length / cols);
+  const firstRow = Math.max(0, Math.floor(scrollTop / step) - OVERSCAN);
+  const lastRow = Math.min(rows, Math.ceil((scrollTop + vh) / step) + OVERSCAN);
+  const start = firstRow * cols;
+  const end = Math.min(items.length, lastRow * cols);
+  const slice = items.slice(start, end);
+
+  return (
+    <div ref={ref} className="vgrid" role="grid" aria-label={ariaLabel}>
+      <div style={{ position: 'relative', height: rows * step }}>
+        {slice.map((it, i) => {
+          const idx = start + i;
+          const row = Math.floor(idx / cols);
+          const col = idx % cols;
+          return (
+            <div key={keyOf(it, idx)} className="vgcell" style={{ top: row * step, left: col * step, width: step - GAP, height: step - GAP }}>
+              {render(it, idx)}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

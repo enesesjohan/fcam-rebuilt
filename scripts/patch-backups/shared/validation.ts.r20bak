@@ -1,0 +1,103 @@
+export const MAX_PHOTO_BYTES = 25_000_000;
+export const MAX_VIDEO_BYTES = 80_000_000; // batas aman di bawah 100 MB (batas body request)
+export const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const;
+export const VIDEO_MIME = ['video/webm', 'video/mp4'] as const;
+
+type R = { ok: true; value: string } | { ok: false; error: string };
+
+/** Deteksi GAMBAR saja — dipakai untuk memastikan thumbnail bukan video. */
+export function detectMime(b: Uint8Array): string | null {
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  return null;
+}
+/** Deteksi VIDEO: WebM (EBML) / MP4 (atom ftyp di byte ke-4). */
+export function detectVideoMime(b: Uint8Array): string | null {
+  if (b.length >= 4 && b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return 'video/webm';
+  if (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return 'video/mp4';
+  return null;
+}
+/** Deteksi gambar ATAU video (untuk unggahan konten). */
+export function detectMediaMime(b: Uint8Array): string | null {
+  return detectMime(b) ?? detectVideoMime(b);
+}
+export const isAllowedMime = (m: unknown): m is (typeof ALLOWED_MIME)[number] =>
+  typeof m === 'string' && (ALLOWED_MIME as readonly string[]).includes(m.split(';')[0]);
+export const isAllowedVideoMime = (m: unknown): m is (typeof VIDEO_MIME)[number] =>
+  typeof m === 'string' && (VIDEO_MIME as readonly string[]).includes(m.split(';')[0]);
+export const maxBytesForKind = (kind: unknown): number => (kind === 'video' ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES);
+export const isValidSize = (n: unknown): n is number =>
+  typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= MAX_PHOTO_BYTES;
+
+const clean = (s: string) => s.normalize('NFC').replace(/\s+/g, ' ').trim();
+// Nama kini BOLEH BERANGKA (permintaan lapangan): huruf, angka, spasi, titik, apostrof, tanda hubung.
+const NAME_RE = /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}\s.'’-]*$/u;
+
+export function validateName(raw: unknown): R {
+  if (typeof raw !== 'string') return { ok: false, error: 'Nama wajib diisi.' };
+  const v = clean(raw);
+  if (v.length < 2) return { ok: false, error: 'Nama minimal 2 karakter.' };
+  if (v.length > 60) return { ok: false, error: 'Nama maksimal 60 karakter.' };
+  if (!NAME_RE.test(v)) return { ok: false, error: 'Nama hanya boleh berisi huruf, angka, spasi, titik, apostrof, dan tanda hubung.' };
+  return { ok: true, value: v };
+}
+/** Nama opsional — untuk foto dokumentasi umum (tanpa nama anak). Bila diisi tetap divalidasi. */
+export function validateNameOrEmpty(raw: unknown): R {
+  if (raw == null || raw === '') return { ok: true, value: '' };
+  return validateName(raw);
+}
+export function validateClass(raw: unknown): R {
+  if (raw == null || raw === '') return { ok: true, value: '' };
+  if (typeof raw !== 'string') return { ok: false, error: 'Kelas tidak valid.' };
+  const v = clean(raw);
+  if (v.length > 12 || !/^[\p{L}\p{N} .-]*$/u.test(v)) return { ok: false, error: 'Kelas tidak valid (maks. 12 karakter).' };
+  return { ok: true, value: v };
+}
+export function validateActivity(raw: unknown): R {
+  if (raw == null || raw === '') return { ok: true, value: '' };
+  if (typeof raw !== 'string') return { ok: false, error: 'Kegiatan tidak valid.' };
+  const v = clean(raw);
+  if (v.length < 2 || v.length > 60 || /[\u0000-\u001f<>]/.test(v)) return { ok: false, error: 'Nama kegiatan 2–60 karakter.' };
+  return { ok: true, value: v };
+}
+export const MAX_NOTE = 200;
+/** Catatan bebas per foto (mis. cita-cita). Opsional, maks 200 karakter, tanpa karakter kontrol. */
+export function validateNote(raw: unknown): R {
+  if (raw == null || raw === '') return { ok: true, value: '' };
+  if (typeof raw !== 'string') return { ok: false, error: 'Catatan tidak valid.' };
+  const v = raw.normalize('NFC').replace(/\s+/g, ' ').trim();
+  if (/[\u0000-\u001f]/.test(v)) return { ok: false, error: 'Catatan berisi karakter tidak valid.' };
+  return { ok: true, value: v.slice(0, MAX_NOTE) };
+}
+/** Nama tampilan aplikasi (branding) — diatur admin. */
+export function validateAppName(raw: unknown): R {
+  if (typeof raw !== 'string') return { ok: false, error: 'Nama aplikasi wajib diisi.' };
+  const v = clean(raw);
+  if (v.length < 2) return { ok: false, error: 'Nama aplikasi minimal 2 karakter.' };
+  if (v.length > 40) return { ok: false, error: 'Nama aplikasi maksimal 40 karakter.' };
+  if (/[\u0000-\u001f<>"]/.test(v)) return { ok: false, error: 'Nama aplikasi berisi karakter tidak valid.' };
+  return { ok: true, value: v };
+}
+export const nameKey = (s: string) => clean(s).toLowerCase();
+export const isUuid = (s: unknown): s is string =>
+  typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+export const isSafeFilename = (s: unknown): s is string =>
+  typeof s === 'string' && s.length > 0 && s.length <= 140 && /^[\p{L}\p{N}_.-]+$/u.test(s) && !s.includes('..') && !s.startsWith('.');
+
+export const PROJECT_TYPES = ['per_anak', 'per_anak_catatan', 'umum'] as const;
+export type ProjectType = (typeof PROJECT_TYPES)[number];
+export const isProjectType = (v: unknown): v is ProjectType =>
+  typeof v === 'string' && (PROJECT_TYPES as readonly string[]).includes(v);
+
+export function editDistance(a: string, b: string): number {
+  const m = a.length, n = b.length;
+  let prev = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}

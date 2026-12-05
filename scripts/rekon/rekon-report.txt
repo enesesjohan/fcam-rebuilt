@@ -1,0 +1,178 @@
+== REKON: kondisi pohon + produksi (2026-11-02T21:55:09Z) ==
+
+== [1] versi klien (settings.ts) + worker ==
+2.51
+2.52
+2.53
+2.54
+2.55
+-- src/camera & live:
+promode.ts
+promode.ts.r69
+recorder.ts
+useCamera.ts
+useCamera.ts.r40
+useCamera.ts.r56
+useCamera.ts.r69
+useCamera.ts.r75
+useCamera.ts.r76
+livecast.ts
+livecast.ts.r76
+livewatch.ts
+-- worker live/shutter (R53):
+  live.ts ADA 32c460c93622ccfb
+  shutter.ts ADA 62cea0a3aa97364b
+-- dist terakhir:
+drwxr-xr-x 5 root root   4096 Nov  2 15:07 ..
+-rw-r--r-- 1 root root  54550 Nov  2 15:07 admin-Cyu-dn3e.js
+-rw-r--r-- 1 root root   4563 Nov  2 15:07 admin-tSQshaFy.css
+-rw-r--r-- 1 root root  62470 Nov  2 15:07 app-C1RTFb2j.css
+-rw-r--r-- 1 root root 155329 Nov  2 15:07 app-Wwxmqw31.js
+-rw-r--r-- 1 root root 536787 Nov  2 15:07 main-Dt1f2xt3.js
+
+== [2] round apa saja yang pernah jalan (scripts/) ==
+scripts/r17/
+scripts/r20/
+scripts/r21/
+scripts/r22/
+scripts/r23/
+scripts/r24/
+scripts/r25/
+scripts/r26/
+scripts/r27/
+scripts/r28/
+scripts/r29/
+scripts/r30/
+scripts/r31/
+scripts/r32/
+scripts/r33/
+scripts/r34/
+scripts/r35/
+scripts/r36/
+scripts/r37/
+scripts/r38/
+scripts/r39/
+scripts/r40/
+scripts/r41/
+scripts/r42/
+scripts/r43/
+scripts/r44/
+scripts/r45/
+scripts/r46/
+scripts/r47/
+scripts/r48/
+scripts/r49/
+scripts/r50/
+scripts/r51/
+scripts/r52/
+scripts/r53/
+scripts/r54/
+scripts/r55/
+scripts/r56/
+scripts/r57/
+scripts/r58/
+scripts/r59/
+scripts/r60/
+scripts/r61/
+scripts/r62/
+scripts/r63/
+scripts/r64/
+scripts/r65/
+scripts/r65rec/
+scripts/r66/
+scripts/r67/
+scripts/r68/
+scripts/r69/
+scripts/r70/
+scripts/r71/
+scripts/r72/
+scripts/r74/
+scripts/r74b/
+scripts/r75/
+scripts/r76/
+scripts/rekon/
+-- laporan yang ada:
+zsh: no matches found: *.txt
+
+== [3] backup .rXX terbaru di pohon ==
+src/App.tsx.r71
+src/lib/dualpane.ts.r71
+src/lib/orient.ts.r71
+src/lib/settings.ts.r71
+src/styles/app.css.r71
+src/lib/settings.ts.r72
+src/lib/albums.ts.r74
+src/lib/api.ts.r74
+src/lib/branding.ts.r74
+src/lib/cutout.ts.r74
+src/lib/denoise.ts.r74
+src/lib/devicegate.ts.r74
+src/lib/native.ts.r74
+src/lib/settings.ts.r74
+src/main.tsx.r74
+src/screens/AuthScreen.tsx.r74
+src/lib/settings.ts.r74b
+src/camera/useCamera.ts.r75
+src/lib/compression.ts.r75
+src/lib/settings.ts.r75
+src/screens/CameraScreen.tsx.r75
+src/camera/useCamera.ts.r76
+src/lib/livecast.ts.r76
+src/lib/settings.ts.r76
+src/screens/CameraScreen.tsx.r76
+
+== [4] migrasi D1 lokal ==
+0001_init.sql
+0002_admin.sql
+0003_projects.sql
+0004_shutter.sql
+0005_branding.sql
+0006_compression.sql
+0007_r17_share_albums.sql
+0008_photos_kind_audio.sql
+0009_video_profile.sql
+0010_device_sessions.sql
+0011_device_projects.sql
+0012_photo_extra_names.sql
+0013_device_capture_policy.sql
+0014_photo_starred.sql
+0015_device_ban_login_log.sql
+0016_live_signaling.sql
+0017_folder_notes.sql
+0018_device_gate.sql
+0019_super_admin.sql
+
+== [5] deploy terakhir (wrangler) ==
+
+ ⛅️ wrangler 4.86.0
+───────────────────
+Created:     2026-10-31T04:47:06.108Z
+Author:      lazismualfurqonlampung@gmail.com
+Source:      Unknown (deployment)
+Message:     -
+Version(s):  (100%) 85c7c554-697c-4f95-af67-960dd328521f
+                 Created:  2026-10-31T04:47:04.811Z
+                     Tag:  -
+                 Message:  -
+
+Created:     2026-10-31T06:01:49.792Z
+Author:      lazismualfurqonlampung@gmail.com
+
+== [6] produksi hidup? ==
+  /api/status -> 404
+  /api/live/signal -> 401
+  /api/shutter/precap -> 401
+  bundel live: main-Dt1f2xt3.js
+
+== [7] hash kunci (pasangan GUARD versi terakhir) ==
+  1d60201b8a9f3684  src/lib/settings.ts
+  332a50a51253c4e8  src/lib/photos.ts
+  f9d0bf2b6c59c42e  src/lib/api.ts
+  ffd2a82763eda0d5  src/App.tsx
+  67f656c4dcfbd1d1  src/screens/CameraScreen.tsx
+  fef7a1ed4beff835  src/screens/ControlRoomScreen.tsx
+  33f04ce13229b67d  src/lib/livecast.ts
+  757567c3f855ef3f  src/lib/livewatch.ts
+  95877764f7170649  worker/src/index.ts
+
+== REKON SELESAI - kirim SELURUH output ini ke pengembang ==

@@ -1,0 +1,212 @@
+export const APP_VERSION = '2.66'; // R68: rel alat kamera lanskap (lampu/grid/info/PRO) pindah ke POJOK KIRI ATAS; rana tetap kanan-bawah; menu PRO lanskap = IKON-SAJA 3×3 tanpa teks (nilai = lencana kecil; teks penuh menunggu tegak) — permintaan pengguna: biar enak dilihat & tak mengganggu UI lanskap yang kecil. R67: mode lanskap ringkas — lanskap HP/tablet sentuh HANYA untuk memotret: layar Kamera tampil dengan tombol penting saja (rana, pilihan Foto/Video, grid, lampu, tombol info + dialog penjelas), SEMUA layar lain (galeri/daftar/pengaturan/ulas/kendali) diganti kartu "putar HP ke posisi tegak" + tombol Buka Kamera; nav bawah & sidebar disembunyikan saat mendatar; PC/laptop & posisi tegak tak tersentuh; menggantikan R65 (kunci galeri + lencana gembok) dan R66 (perapian tata letak lanskap kamera) yang dicabut kembali ke basis. R64: super admin lintas workspace (tab Media di /admin: satu akun super [admins.super, D1 0019, dibuat via make-super-admin.mjs] dapat melihat media semua workspace + menyalin lintas workspace scope EVERYTHING — berkas fisik baru di tujuan, kuota tujuan; admin biasa tetap tak bisa lihat media). R63: gerbang perangkat (perangkat BARU wajib: nama perangkat sah + PWA terpasang sebelum boleh menulis; selama belum: galeri thumbnail kabur + semua rute tulis 403 + sesi tamu 3 menit; perangkat lama dikecualikan; worker-side D1 0018 device_gate + sessions.gate_ok/gate_deadline). R62: keyboard dalam aplikasi (QWERTY+angka+simbol dasar via inputmode=none + papan overlay — viewport tak bergeser saat mengetik di Android; kolom numerik jadi papan PIN; PC tetap keyboard fisik; ↵=Enter, Selesai=tutup, ⌫ tahan=hapus berulang). R61: rasa native (zoom halaman browser dimatikan: pan-x/pan-y + meta + blok gesture Safari/ctrl-roda) + zoom gestural media Detail (pinch 2 jari, geser saat zoom, ketuk-dua-kali 1x↔2,5x, roda mouse, tombol +/−); usap antar-item tetap jalan saat belum zoom. R60: dual pane galeri (layar lebar ≥960px): Detail foto jadi panel kanan menempel — kisi galeri di kiri tetap hidup (klik kartu lain = item berganti, panah ‹› tetap jalan), kartu/baris aktif disorot; HP & tablet tegak tak berubah. 2.57 = R59: Quick Look (tahan kartu foto 0,4 dtk = pratinjau besar, 1 dtk = menu konteks — kini bisa juga di iPhone) + catatan folder (server D1 0017, strip + dialog sunting, tampil di semua perangkat); 2.56 = R58: lencana format MP4/WebM (grid/tabel/Detail), catatan jujur WebM + tombol Konversi ke MP4 (salinan baru _mp4, WebCodecs, hanya di perangkat sanggup); 2.55 = R57: UI ringkas masukan staf (kartu folder mendatar + elipsis, tombol folder/simpan ikon-saja, nama file di kepala Detail + info (i), editor+unduh 2 kolom, alat video jadi strip ikon, panah ‹› + usap antar item, meter puncak L/R saat rekam video, gelombang timeline saat rekam suara, menu sunting video disembunyikan di perangkat tanpa H.264); 2.54 = R56: PUTAR & BALIK ikon, cari di samping judul, mic di kamera + kamera mati saat rekam suara; 2.53 = R55: Ruang Kendali laptop; 2.52 = R54: mode siar HP; 2.51 = R52: HEIC + kolase + A4
+export type Theme = 'dark' | 'light' | 'auto';
+export interface PendingChild { name: string; className: string }
+/** R47: persenjataan pra-jepret — pilihan anak & kegiatan SEBELUM memotret.
+ * names kosong = sah (project umum); null = tidak dipersenjatai (hasil masuk draf ulas seperti dulu). */
+export interface PreCap { names: string[]; className: string; note: string }
+
+// ---- Rilis 18: Mode PRO ----
+export type GridOpt = 'off' | 'thirds' | 'golden' | 'center' | 'level';
+export type AspectOpt = 'free' | '4:3' | '16:9' | '1:1';
+export type TimerOpt = 0 | 3 | 10;
+
+/** Nilai preset — hanya hal yang relevan per adegan (geo & watermark tidak ikut preset). */
+export interface ProPresetValues {
+  grid: GridOpt;
+  timer: TimerOpt;
+  aspect: AspectOpt;
+  histogram: boolean;
+  peaking: boolean;
+  expo: boolean;
+  ev: number | null;   // null = otomatis
+  iso: number | null;  // null = otomatis
+  wbK: number | null;  // null = otomatis
+}
+
+// ---- Rilis 19: tema tampilan kamera ----
+export type CamTheme = 'focas' | 'minimal' | 'dslr' | 'lumix';
+export const CAM_THEMES: CamTheme[] = ['focas', 'minimal', 'dslr', 'lumix'];
+export const CAM_THEME_LABEL: Record<CamTheme, string> = { focas: 'FOCAS', minimal: 'Minimal', dslr: 'DSLR', lumix: 'Lumix' };
+
+export interface ProSettings extends ProPresetValues {
+  preset: string;                 // id preset aktif ('standar' | 'potret' | 'aksi' | 'malam' | 'kustom')
+  custom: ProPresetValues | null; // preset kustom tersimpan pengguna
+  geo: boolean;                   // tanda lokasi (butuh izin lokasi browser)
+  wmOn: boolean;                  // watermark aktif
+  watermark: string;              // teks watermark (maks 40 kar.)
+  camTheme: CamTheme;             // tema tampilan layar kamera (kosmetik saja)
+}
+
+// ---- Rilis 48: skala tampilan (per perangkat) ----
+/** Tingkat skala UI — memperbesar/memperkecil teks, tombol, dan jarak di SELURUH aplikasi.
+ * Hanya preferensi perangkat ini (layar & mata tiap perangkat berbeda), tidak ikut workspace. */
+export type UiScale = 'kecil' | 'normal' | 'besar' | 'xl';
+export const UI_SCALES: UiScale[] = ['kecil', 'normal', 'besar', 'xl'];
+/** Faktor skala + label utk layar Pengaturan. 1 = tampilan bawaan selama ini. */
+export const UI_SCALE_META: Record<UiScale, { k: number; label: string }> = {
+  kecil: { k: 0.9, label: 'Kecil' },
+  normal: { k: 1, label: 'Normal' },
+  besar: { k: 1.15, label: 'Besar' },
+  xl: { k: 1.3, label: 'XL' },
+};
+export const uiScaleFactor = (s: UiScale): number => (UI_SCALE_META[s] ?? UI_SCALE_META.normal).k;
+
+// ---- Rilis 35: saklar modul AI (per perangkat) ----
+/** Kunci saklar modul AI — nama kunci stabil, tersimpan di localStorage per perangkat. */
+export interface AiModules { cutout: boolean; denoise: boolean; ocr: boolean; smart: boolean; twins: boolean; labels: boolean }
+export type AiKey = keyof AiModules;
+const DEFAULT_AI: AiModules = { cutout: true, denoise: true, ocr: true, smart: true, twins: true, labels: true };
+/** Daftar modul utk layar Pengaturan (urutan tampil); desc jujur soal titik pancang & biaya. */
+export const AI_MODULE_META: { key: AiKey; label: string; desc: string }[] = [
+  { key: 'cutout', label: 'Potong latar', desc: 'Salinan foto baru dengan latar transparan — menu tiap foto & pilihan massal di galeri.' },
+  { key: 'denoise', label: 'Bersihkan suara', desc: 'Redam derau audio/video jadi salinan WAV bersih — panel Detail media.' },
+  { key: 'ocr', label: 'Baca teks (OCR)', desc: 'Ubah tulisan di foto jadi teks yang bisa dicari — panel Detail & tombol Indeks teks.' },
+  { key: 'smart', label: 'Pencarian Pintar', desc: 'Cari foto berdasar makna, bukan kata persis — unduhan pertama ±136 MB (sekali saja).' },
+  { key: 'twins', label: 'Cari kembar', desc: 'Tandai foto nyaris sama (retake/dobel) lewat sidik jari visual — tombol di galeri.' },
+  { key: 'labels', label: 'Label pintar', desc: 'Saran label otomatis dari teks foto — berbagi mesin ±163 MB dengan Pencarian Pintar.' },
+];
+/** Saklar lama/rusak dianggap AKTIF — hanya false eksplisit yang mematikan (perilaku lama terjaga). */
+function sanitizeAi(v: unknown): AiModules {
+  const a = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return {
+    cutout: a.cutout !== false, denoise: a.denoise !== false, ocr: a.ocr !== false,
+    smart: a.smart !== false, twins: a.twins !== false, labels: a.labels !== false,
+  };
+}
+
+export interface Settings {
+  theme: Theme; facing: 'environment' | 'user'; grid: boolean;
+  activityName: string; lastCode: string;
+  pendingChild: PendingChild | null;
+  preCap: PreCap | null; // R47: persenjataan pra-jepret (null = hasil masuk draf ulas)
+  seq: boolean;
+  pro: ProSettings;
+  ai: AiModules; // R35: saklar modul AI (per perangkat)
+  videoProfile: 'a' | 'b' | 'c'; // R40: profil kompresi video per perangkat (dibatasi admin workspace)
+  photoWebp: boolean; // R52: format foto hemat WebP per perangkat (kompresi foto jadi .webp, ±12-30% lebih kecil; server menerima image/webp)
+  uiScale: UiScale; // R48: skala tampilan teks/tombol (per perangkat)
+  adminShortcut: boolean; // UI1: tampilkan pintasan "Halaman Admin" di menu Lainnya (HP) & sidebar (PC) — khusus perangkat admin, default nonaktif
+}
+const KEY = 'sl.settings';
+
+const GRID_OPTS: GridOpt[] = ['off', 'thirds', 'golden', 'center', 'level'];
+const ASPECT_OPTS: AspectOpt[] = ['free', '4:3', '16:9', '1:1'];
+
+export const DEFAULT_PRO: ProSettings = {
+  grid: 'off', timer: 0, aspect: 'free', histogram: false, peaking: false, expo: true,
+  ev: null, iso: null, wbK: null, preset: 'standar', custom: null,
+  geo: false, wmOn: false, watermark: '', camTheme: 'focas',
+};
+
+const DEFAULTS: Settings = { theme: 'dark', facing: 'environment', grid: false, activityName: '', lastCode: '', pendingChild: null, preCap: null, seq: true, pro: DEFAULT_PRO, ai: { ...DEFAULT_AI }, videoProfile: 'a', photoWebp: false, uiScale: 'normal', adminShortcut: false };
+
+/** R47: bersihkan persenjataan pra-jepret dari localStorage lama/rusak agar selalu valid. */
+function sanitizePreCap(v: unknown): PreCap | null {
+  if (!v || typeof v !== 'object') return null;
+  const p = v as Record<string, unknown>;
+  const names = Array.isArray(p.names) ? p.names.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2).slice(0, 12) : [];
+  const className = typeof p.className === 'string' ? p.className.slice(0, 12) : '';
+  const note = typeof p.note === 'string' ? p.note.slice(0, 200) : '';
+  if (!names.length && !note && !className) return null;
+  return { names, className, note };
+}
+
+/** R40: bersihkan profil video dari luar (localStorage lama / rusak) — A bawaan. */
+function sanitizeVideoProfile(v: unknown): 'a' | 'b' | 'c' {
+  return v === 'b' || v === 'c' ? v : 'a';
+}
+
+/** UI1: bersihkan saklar pintasan admin dari luar (localStorage lama / rusak) — nonaktif bawaan. */
+function sanitizeAdminShortcut(v: unknown): boolean {
+  return v === true;
+}
+
+/** R52: bersihkan saklar WebP dari luar (localStorage lama / rusak) — nonaktif bawaan. */
+function sanitizePhotoWebp(v: unknown): boolean {
+  return v === true;
+}
+
+/** R48: bersihkan skala tampilan dari luar (localStorage lama / rusak) — Normal bawaan. */
+function sanitizeUiScale(v: unknown): UiScale {
+  return UI_SCALES.includes(v as UiScale) ? (v as UiScale) : 'normal';
+}
+
+/** Bersihkan nilai pro dari luar (localStorage lama / rusak) agar selalu valid. */
+function sanitizePro(v: unknown): ProSettings {
+  const p = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  const timer: TimerOpt = p.timer === 3 || p.timer === 10 ? p.timer : 0;
+  return {
+    grid: GRID_OPTS.includes(p.grid as GridOpt) ? (p.grid as GridOpt) : 'off',
+    timer,
+    aspect: ASPECT_OPTS.includes(p.aspect as AspectOpt) ? (p.aspect as AspectOpt) : 'free',
+    histogram: p.histogram === true,
+    peaking: p.peaking === true,
+    expo: p.expo !== false, // verifikasi eksposur aktif secara bawaan
+    ev: num(p.ev),
+    iso: num(p.iso),
+    wbK: num(p.wbK),
+    preset: typeof p.preset === 'string' && p.preset ? p.preset.slice(0, 20) : 'standar',
+    custom: p.custom && typeof p.custom === 'object' ? sanitizePresetValues(p.custom) : null,
+    geo: p.geo === true,
+    wmOn: p.wmOn === true,
+    watermark: typeof p.watermark === 'string' ? p.watermark.slice(0, 40) : '',
+    camTheme: CAM_THEMES.includes(p.camTheme as CamTheme) ? (p.camTheme as CamTheme) : 'focas',
+  };
+}
+
+function sanitizePresetValues(v: unknown): ProPresetValues {
+  const s = sanitizePro({ ...DEFAULT_PRO, ...(v as object) });
+  return { grid: s.grid, timer: s.timer, aspect: s.aspect, histogram: s.histogram, peaking: s.peaking, expo: s.expo, ev: s.ev, iso: s.iso, wbK: s.wbK };
+}
+
+export function loadSettings(): Settings {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    return { ...DEFAULTS, ...raw, pro: sanitizePro(raw.pro), ai: sanitizeAi(raw.ai), videoProfile: sanitizeVideoProfile(raw.videoProfile), photoWebp: sanitizePhotoWebp(raw.photoWebp), preCap: sanitizePreCap(raw.preCap), uiScale: sanitizeUiScale(raw.uiScale), adminShortcut: sanitizeAdminShortcut(raw.adminShortcut) };
+  } catch { return { ...DEFAULTS }; }
+}
+export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* */ } }
+
+export const resolveTheme = (t: Theme, prefersLight: boolean): 'dark' | 'light' => (t === 'auto' ? (prefersLight ? 'light' : 'dark') : t);
+
+export function applyTheme(t: Theme) {
+  const mq = matchMedia('(prefers-color-scheme: light)');
+  const apply = () => {
+    const r = resolveTheme(t, mq.matches);
+    document.documentElement.dataset.theme = r;
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', r === 'dark' ? '#000000' : '#F8F9FA');
+  };
+  apply();
+  if (t !== 'auto') return () => {};
+  mq.addEventListener('change', apply);
+  return () => mq.removeEventListener('change', apply);
+}
+
+const ACC = 'sl.account';
+export interface CachedAccount { id: string; code: string; name: string; compression?: string; videoProfile?: string }
+export const cacheAccount = (a: CachedAccount | null) => {
+  try { a ? localStorage.setItem(ACC, JSON.stringify(a)) : localStorage.removeItem(ACC); } catch { /* */ }
+};
+export const loadCachedAccount = (): CachedAccount | null => {
+  try { return JSON.parse(localStorage.getItem(ACC) || 'null'); } catch { return null; }
+};
+
+// ---- Identitas perangkat ----
+export interface DeviceIdentity { id: string; label: string }
+const DKEY = 'sl.device';
+export function loadDevice(): DeviceIdentity {
+  try {
+    const d = JSON.parse(localStorage.getItem(DKEY) || 'null');
+    if (d && typeof d.id === 'string' && d.id) return { id: d.id, label: typeof d.label === 'string' ? d.label : '' };
+  } catch { /* */ }
+  const d = { id: crypto.randomUUID(), label: '' };
+  try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch { /* */ }
+  return d;
+}
+export function saveDeviceLabel(label: string): DeviceIdentity {
+  const d = loadDevice();
+  const n = { id: d.id, label: label.trim().slice(0, 40) };
+  try { localStorage.setItem(DKEY, JSON.stringify(n)); } catch { /* */ }
+  return n;
+}

@@ -1,0 +1,78 @@
+== R69 PATCHER — GUBERNUR PERFORMA KAMERA (redam patah-patah) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 6 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 46 berkas ==
+[OK] GUARD lolos (46 berkas basis utuh — worker + klien + rel lanskap R68 tak tersentuh R69)
+
+== GERBANG 2c: syarat basis = pasca-R68 (v2.66) ==
+  settings.ts sha16 2a8948a96d05957a -> v2.67 (R69 sudah terpasang — re-run)
+
+== GERBANG 2b: precheck per berkas (basis v2.66 / re-run v2.67) ==
+  src/screens/CameraScreen.tsx -> R69 TERPASANG -> skip (idempoten)
+  src/camera/useCamera.ts -> R69 TERPASANG -> skip (idempoten)
+  src/camera/promode.ts -> R69 TERPASANG -> skip (idempoten)
+  src/lib/perf.ts -> R69 TERPASANG -> skip (idempoten)
+  src/lib/settings.ts -> R69 TERPASANG -> skip (idempoten)
+  tests/perf.test.ts -> R69 TERPASANG -> skip (idempoten)
+
+Jeda 3 detik (R69_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+
+== LANGKAH 4: vitest (328 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (328 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-DFIjCqYz.js (bundel baru) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R69 ==
+Terpasang : 0 file
+Skip      : 6 file (sudah versi R69)
+STATUS: SUKSES — R69 klien terpasang & terdeploy.
+
+Yang berubah di HP (uji manual — pakai HP yang tadinya patah-patah):
+  1. Waterpass (grid level): gerakan garis & angka derajat tetap responsif,
+     tapi kini hemat — tak ada lagi re-render layar 60x/dtk. Buka panel
+     PRO -> grid sampai "level" -> miringkan HP pelan: garis mengikuti.
+  2. Rekam video: jam 00:00/03:00 di pil merah tetap jalan detik demi
+     detik TANPA membuat tombol/panel kedip-kedip re-render.
+  3. Histogram + focus peaking menyala bersamaan: tidak ada patah tambahan
+     (buffer kanvas dipakai ulang, bukan dibuang-buat tiap 260ms).
+  4. HP lemah (RAM kecil/core sedikit): kamera mulai langsung di 720p
+     (lihat baris info resolusi) — pratinjau mulus; foto tetap upaya
+     resolusi penuh (ImageCapture) di browser yang mendukung.
+  5. GUBERNUR FPS: bila pratinjau tetap berat (<22fps), toast "analisis
+     bingkai dilambatkan" muncul otomatis; bila makin parah (<15fps),
+     toast "pratinjau diturunkan ke 720p". Saat MEREKAM gubernur diam
+     (resolusi tidak diubah di tengah rekaman — rekaman aman).
+  6. PC/laptop & fitur lain: TIDAK berubah (hanya jalur kamera yang
+     ditambal; UI/fitur/apapun yang terlihat tetap sama).
+
+Rollback: pulihkan .r69 (cp file.r69 file) utk 4 berkas modifikasi +
+hapus src/lib/perf.ts & tests/perf.test.ts, lalu npm run build && npx
+wrangler deploy.
+
+Selesai: 2026-10-31T03:21:19.631Z (exit 0)

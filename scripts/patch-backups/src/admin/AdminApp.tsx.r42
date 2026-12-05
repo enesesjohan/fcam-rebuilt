@@ -1,0 +1,470 @@
+import { useCallback, useEffect, useState } from 'react';
+import { formatBytes } from '../../shared/quota';
+import { useAppName } from '../lib/branding';
+import { TIER_INFO, VIDEO_PROFILES, VIDEO_PROFILE_INFO, type VideoProfile } from '../lib/compression';
+// R40: estimasi MB/menit ladder video per profil+tier (tabel admin)
+import { videoMbPerMin, videoSpec, COMPRESSION_TIERS } from '../lib/compression';
+
+interface Ws {
+  id: string; code: string; name: string; status: 'active' | 'locked';
+  quotaBytes: number; usedBytes: number; reservedBytes: number; photoCount: number; createdAt: number;
+  compression: string;
+  videoProfile: VideoProfile; // R40: batas atas profil video utk perangkat staf workspace ini
+}
+
+async function call(method: string, path: string, body?: unknown) {
+  const res = await fetch(path, {
+    method,
+    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    credentials: 'same-origin',
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const e: any = new Error(data?.error?.message ?? `Gagal (${res.status})`);
+    e.status = res.status;
+    throw e;
+  }
+  return data;
+}
+
+export function AdminApp() {
+  const appName = useAppName();
+  const [admin, setAdmin] = useState<string | null>(null);
+  const [booting, setBooting] = useState(true);
+  const [wss, setWss] = useState<Ws[]>([]);
+  const [err, setErr] = useState('');
+  const [ok, setOk] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [u, setU] = useState('');
+  const [p, setP] = useState('');
+
+  const [nName, setNName] = useState('');
+  const [nPin, setNPin] = useState('');
+  const [nGb, setNGb] = useState('40');
+  const [created, setCreated] = useState<{ code: string; pin: string; name: string } | null>(null);
+
+  const [edit, setEdit] = useState<{ id: string; kind: 'pin' | 'quota'; value: string } | null>(null);
+
+  const [maintBusy, setMaintBusy] = useState(false);
+  const [maint, setMaint] = useState<any>(null);
+
+  // branding (nama & ikon aplikasi)
+  const [bName, setBName] = useState('');
+  const [bBusy, setBBusy] = useState(false);
+  const [iconV, setIconV] = useState(1);
+
+  // status sistem & pemulihan (Rilis D)
+  const [sys, setSys] = useState<any>(null);
+  const [sysBusy, setSysBusy] = useState(false);
+
+  useEffect(() => {
+    call('GET', '/api/admin/session')
+      .then((r) => setAdmin(r.admin.username))
+      .catch(() => setAdmin(null))
+      .finally(() => setBooting(false));
+  }, []);
+
+  useEffect(() => {
+    if (admin) call('GET', '/api/branding').then((b) => { setBName(b.appName); setIconV(Number(b.version) || 1); }).catch(() => {});
+  }, [admin]);
+
+  const refresh = useCallback(async () => {
+    try { setWss((await call('GET', '/api/admin/workspaces')).workspaces); }
+    catch (e: any) { setErr(e.message); }
+  }, []);
+  useEffect(() => { if (admin) void refresh(); }, [admin, refresh]);
+
+  // Status sistem: dimuat saat login + segar tiap 30 detik.
+  const loadSys = useCallback(async () => {
+    try { setSys(await call('GET', '/api/admin/system')); } catch { /* diam */ }
+  }, []);
+  useEffect(() => {
+    if (!admin) return;
+    void loadSys();
+    const t = setInterval(() => void loadSys(), 30_000);
+    return () => clearInterval(t);
+  }, [admin, loadSys]);
+
+  const fail = (e: any) => { setErr(e?.message ?? 'Gagal.'); if (e?.status === 401) setAdmin(null); };
+  const done = (msg: string) => { setErr(''); setOk(msg); };
+
+  async function login() {
+    setErr(''); setBusy(true);
+    try { const r = await call('POST', '/api/admin/login', { username: u, password: p }); setAdmin(r.admin.username); setP(''); }
+    catch (e: any) { setErr(e.message); }
+    finally { setBusy(false); }
+  }
+  async function logout() {
+    await call('POST', '/api/admin/logout', {}).catch(() => {});
+    setAdmin(null); setWss([]);
+  }
+  async function createWs() {
+    setErr(''); setOk(''); setBusy(true);
+    try {
+      const gb = Number(nGb) || 1;
+      const r = await call('POST', '/api/admin/workspaces', {
+        name: nName.trim(),
+        ...(nPin.length === 6 ? { pin: nPin } : {}),
+        quotaBytes: Math.round(gb * 1_000_000_000),
+      });
+      setCreated({ code: r.workspace.code, pin: r.workspace.pin, name: r.workspace.name });
+      setNName(''); setNPin('');
+      await refresh();
+    } catch (e: any) { fail(e); }
+    finally { setBusy(false); }
+  }
+  async function toggleLock(w: Ws) {
+    const lock = w.status === 'active';
+    if (!confirm(lock
+      ? `Kunci workspace "${w.name}"?\nSemua perangkat staf langsung dikeluarkan dan tidak bisa masuk sampai dibuka.`
+      : `Buka kunci workspace "${w.name}"?`)) return;
+    setErr(''); setOk(''); setBusy(true);
+    try {
+      await call('PATCH', `/api/admin/workspaces/${w.id}`, { status: lock ? 'locked' : 'active' });
+      done(lock ? `Workspace "${w.name}" dikunci.` : `Workspace "${w.name}" dibuka kembali.`);
+      await refresh();
+    } catch (e: any) { fail(e); }
+    finally { setBusy(false); }
+  }
+  async function resetPin() {
+    if (!edit) return;
+    setErr(''); setOk(''); setBusy(true);
+    try {
+      await call('POST', `/api/admin/workspaces/${edit.id}/reset-pin`, { newPin: edit.value });
+      done('PIN baru tersimpan. Semua perangkat staf harus masuk ulang.');
+      setEdit(null);
+      await refresh();
+    } catch (e: any) { fail(e); }
+    finally { setBusy(false); }
+  }
+  async function saveQuota() {
+    if (!edit) return;
+    setErr(''); setOk(''); setBusy(true);
+    try {
+      await call('PATCH', `/api/admin/workspaces/${edit.id}`, { quotaBytes: Math.round(Number(edit.value) * 1_000_000_000) });
+      done('Kuota diubah.');
+      setEdit(null);
+      await refresh();
+    } catch (e: any) { fail(e); }
+    finally { setBusy(false); }
+  }
+  async function runMaintenance() {
+    if (!confirm('Jalankan pemeliharaan penyimpanan?\nBerkas yang masih terpakai tidak akan disentuh — hanya berkas yatim (lebih dari 1 jam tanpa catatan) yang dihapus.')) return;
+    setErr(''); setOk(''); setMaintBusy(true); setMaint(null);
+    try {
+      const r = await call('POST', '/api/admin/maintenance');
+      setMaint(r);
+      done(`Pemeliharaan selesai: ${r.orphanPhotosDeleted} berkas yatim & ${r.orphanThumbsDeleted} thumbnail yatim dihapus.`);
+      await refresh();
+    } catch (e: any) { fail(e); }
+    finally { setMaintBusy(false); }
+  }
+
+  // ---- Rilis D: pulihkan berkas darurat sekarang ----
+  async function saveCompression(id: string, v: string) {
+    setErr(''); setOk(''); setBusy(true);
+    try {
+      await call('PATCH', `/api/admin/workspaces/${id}`, { compressionLevel: v });
+      done('Tingkat kompresi disimpan — berlaku di perangkat staf setelah aplikasi dibuka ulang.');
+      await refresh();
+    } catch (e: any) { fail(e); }
+    finally { setBusy(false); }
+  }
+
+  // R40: profil kompresi video (batas atas perangkat staf) per workspace
+  async function saveVideoProfile(id: string, v: string) {
+    setErr(''); setOk(''); setBusy(true);
+    try {
+      await call('PATCH', `/api/admin/workspaces/${id}`, { videoProfile: v });
+      done(`Profil video disimpan (${v.toUpperCase()}) — perangkat staf workspace ini tidak dapat memilih profil di atasnya. Berlaku setelah aplikasi dibuka ulang.`);
+      await refresh();
+    } catch (e: any) { fail(e); }
+    finally { setBusy(false); }
+  }
+  async function runRecoveryAdmin() {
+    setSysBusy(true); setErr(''); setOk('');
+    try {
+      const r = await call('POST', '/api/admin/recovery');
+      if (r.note) {
+        const notes: Record<string, string> = {
+          'sudah berjalan': 'Pemulihan sedang berjalan di latar.',
+          'gudang belum sehat': 'Server lembaga belum terjangkau — pemulihan menunggu server hidup.',
+          'jeda 5 menit': 'Baru saja dijalankan — tunggu sebentar.',
+        };
+        setOk(notes[r.note] ?? r.note);
+      } else {
+        setOk(`Pemulihan selesai: ${r.done} berkas pulang ke server lembaga${r.failed ? `, ${r.failed} gagal (akan dicoba lagi)` : ''}${r.remaining > 0 ? `, tersisa ${r.remaining}` : ''}.`);
+      }
+      await loadSys();
+    } catch (e: any) { fail(e); }
+    finally { setSysBusy(false); }
+  }
+
+  // ---- Branding: nama & ikon ----
+  async function putIcon(size: '192' | '512', blob: Blob) {
+    const res = await fetch(`/api/admin/branding/icon?size=${size}`, { method: 'PUT', body: blob, credentials: 'same-origin' });
+    if (!res.ok) {
+      const d = await res.json().catch(() => null);
+      throw new Error(d?.error?.message ?? `Gagal mengunggah ikon (${res.status}).`);
+    }
+  }
+  async function pngAt(file: File, size: number): Promise<Blob> {
+    const bmp = await createImageBitmap(file);
+    const cv = document.createElement('canvas');
+    cv.width = size; cv.height = size;
+    const ctx = cv.getContext('2d')!;
+    const s = Math.min(bmp.width, bmp.height);
+    ctx.drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, size, size);
+    bmp.close();
+    return await new Promise<Blob>((res, rej) => cv.toBlob((b) => (b ? res(b) : rej(new Error('Gagal memproses gambar.'))), 'image/png'));
+  }
+  async function saveBrandName() {
+    setErr(''); setOk(''); setBBusy(true);
+    try {
+      await call('PUT', '/api/admin/branding', { appName: bName.trim() });
+      done('Nama aplikasi disimpan. Terlihat di perangkat staf setelah aplikasi dibuka ulang.');
+    } catch (e: any) { fail(e); }
+    finally { setBBusy(false); }
+  }
+  async function onIcon(e: any) {
+    const f: File | undefined = e.target?.files?.[0];
+    e.target.value = '';
+    if (!f) return;
+    setErr(''); setOk(''); setBBusy(true);
+    try {
+      await putIcon('512', await pngAt(f, 512));
+      await putIcon('192', await pngAt(f, 192));
+      setIconV(Date.now());
+      done('Ikon aplikasi diperbarui (192 & 512 px). Catatan: ikon di layar utama Android kadang butuh beberapa kali pembaruan aplikasi — atau pasang ulang PWA — untuk ikut berubah.');
+    } catch (e: any) { fail(e); }
+    finally { setBBusy(false); }
+  }
+
+  if (booting) return <div className="adm"><p className="empty">Memuat…</p></div>;
+
+  if (!admin) {
+    return (
+      <div className="adm" style={{ maxWidth: 420 }}>
+        <div style={{ padding: '48px 0' }}>
+          <div className="brand" style={{ fontSize: 20, justifyContent: 'center' }}><i />{appName.toUpperCase()} — ADMIN</div>
+          <div className="panel" style={{ marginTop: 24 }}>
+            <div className="field"><label htmlFor="au">Nama pengguna</label>
+              <input id="au" className="input" value={u} onChange={(e) => setU(e.target.value)} autoComplete="username" /></div>
+            <div className="field"><label htmlFor="ap">Kata sandi</label>
+              <input id="ap" className="input" type="password" value={p} onChange={(e) => setP(e.target.value)} autoComplete="current-password"
+                onKeyDown={(e) => e.key === 'Enter' && login()} /></div>
+            {err && <p className="err-text" role="alert">{err}</p>}
+            <button className="btn primary block" disabled={busy || !u || !p} onClick={login}>{busy ? 'Memeriksa…' : 'Masuk'}</button>
+            <p className="hint" style={{ marginTop: 10 }}>Lupa kata sandi admin? Jalankan di server: node scripts/make-admin.mjs admin SANDIBARU --remote</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const totalPhotos = wss.reduce((s, w) => s + w.photoCount, 0);
+  const totalUsed = wss.reduce((s, w) => s + w.usedBytes, 0);
+
+  return (
+    <div className="adm">
+      <div className="adm-head">
+        <span className="brand"><i />{appName.toUpperCase()} — ADMIN</span>
+        <span className="spacer" />
+        <span className="chip">{admin}</span>
+        <button className="btn" onClick={logout}>Keluar</button>
+      </div>
+
+      <div className="panel">
+        <b>Buat workspace (satu per unit sekolah)</b>
+        <div className="row wrap" style={{ marginTop: 10, alignItems: 'flex-end' }}>
+          <div className="field" style={{ flex: 2, minWidth: 200, marginBottom: 0 }}><label>Nama workspace</label>
+            <input className="input" value={nName} onChange={(e) => setNName(e.target.value)} placeholder="cth: TK Al Furqon" /></div>
+          <div className="field" style={{ width: 140, marginBottom: 0 }}><label>PIN awal</label>
+            <input className="input" value={nPin} onChange={(e) => setNPin(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="otomatis" inputMode="numeric" /></div>
+          <div className="field" style={{ width: 110, marginBottom: 0 }}><label>Kuota (GB)</label>
+            <input className="input" value={nGb} onChange={(e) => setNGb(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" /></div>
+          <button className="btn primary" disabled={busy || nName.trim().length < 2} onClick={createWs}>Buat workspace</button>
+        </div>
+      </div>
+
+      {created && (
+        <div className="panel" style={{ borderColor: 'var(--ok)' }}>
+          <b>Workspace "{created.name}" dibuat — catat & bagikan ke staf unit ini:</b>
+          <div className="kv"><span>Kode workspace</span><b style={{ fontSize: 18, letterSpacing: '.08em' }}>{created.code.slice(0, 4)}-{created.code.slice(4)}</b></div>
+          <div className="kv"><span>PIN awal</span><b style={{ fontSize: 18 }}>{created.pin}</b></div>
+          <p className="hint">PIN hanya ditampilkan sekali ini. Staf disarankan mengganti PIN sendiri di Pengaturan. Lupa PIN tinggal reset dari tabel di bawah.</p>
+          <button className="btn" onClick={() => setCreated(null)}>Tutup</button>
+        </div>
+      )}
+
+      <div className="panel">
+        <b>Status sistem &amp; pemulihan</b>
+        {!sys ? <p className="muted">Memuat…</p> : (<>
+          <div className="kv">
+            <span>Server lembaga (gudang media)</span>
+            <b style={{ color: sys.warehouse === 'ok' ? 'var(--ok)' : sys.warehouse === 'down' ? 'var(--err)' : 'var(--text-2)' }}>
+              {sys.warehouse === 'ok' ? 'Terjangkau ✓' : sys.warehouse === 'down' ? 'TIDAK terjangkau — mode darurat aktif' : 'tidak diketahui'}
+            </b>
+          </div>
+          <div className="kv">
+            <span>Berkas di cadangan darurat (R2)</span>
+            <b>{sys.emergencyCount}{sys.emergencyMore ? '+' : ''}</b>
+          </div>
+          <div className="kv">
+            <span>Pemulihan terakhir</span>
+            <b>{sys.recovery?.lastRunAt ? new Date(sys.recovery.lastRunAt).toLocaleString('id-ID') : '—'}</b>
+          </div>
+          {sys.warehouse === 'down' && (
+            <p className="err-text">Server lembaga sedang tidak terjangkau. Unggahan staf otomatis masuk ke cadangan darurat dan akan dipulihkan begitu server kembali hidup.</p>
+          )}
+          {sys.emergencyCount > 0 && (
+            <div className="panel" style={{ borderColor: 'var(--warn)', marginBottom: 0 }}>
+              <b>{sys.emergencyCount}{sys.emergencyMore ? '+' : ''} berkas menunggu pulang ke server lembaga</b>
+              <p className="hint">Pemulihan berjalan otomatis (saat aplikasi dibuka staf, dan tiap hari 03:43). Tombol di bawah untuk memicunya sekarang.</p>
+              <button className="btn primary block" disabled={sysBusy} onClick={runRecoveryAdmin}>
+                {sysBusy ? 'Memulihkan…' : 'Pulihkan sekarang'}
+              </button>
+            </div>
+          )}
+        </>)}
+        <button className="btn block" style={{ marginTop: 10 }} onClick={() => void loadSys()}>Muat ulang status</button>
+      </div>
+
+      <div className="panel">
+        <b>Tampilan aplikasi — nama &amp; ikon</b>
+        <p className="hint">Dipakai di layar masuk, bilah atas aplikasi, judul tab browser, dan PWA saat dipasang di layar utama. Berlaku untuk seluruh workspace. Ikon diolah di browser Anda (dipotong persegi, dikonversi ke 192 &amp; 512 px) — server hanya menyimpan hasilnya.</p>
+        <div className="row wrap" style={{ marginTop: 10, alignItems: 'center' }}>
+          <img src={`/api/branding/icon?v=${iconV}`} alt="Ikon aplikasi" width={56} height={56}
+            style={{ borderRadius: 12, border: '1px solid var(--line)', background: '#000', flex: 'none' }} />
+          <input className="input" style={{ flex: 1, minWidth: 200 }} value={bName} onChange={(e) => setBName(e.target.value)} placeholder="cth: Kamera Al Furqon" maxLength={40} />
+          <button className="btn primary" disabled={bBusy || bName.trim().length < 2} onClick={saveBrandName}>Simpan nama</button>
+        </div>
+        <div className="row wrap" style={{ marginTop: 10 }}>
+          <label className="btn" style={{ cursor: bBusy ? 'wait' : 'pointer' }}>
+            Ganti ikon (PNG/JPG — otomatis dipotong &amp; diubah ukurannya)
+            <input type="file" accept="image/png,image/jpeg" style={{ display: 'none' }} onChange={onIcon} disabled={bBusy} />
+          </label>
+          {bBusy && <span className="hint">Menyimpan…</span>}
+        </div>
+      </div>
+
+      <div className="panel">
+        <b>Kompresi media (per workspace)</b>
+        <p className="hint">Semua foto &amp; video dikompres DI PERANGKAT staf sesuai tingkat workspace-nya — server tidak memikul beban. Berlaku untuk hasil kamera, frame video, dan impor manual. Video impor bersifat opsional (waktu proses ± durasi video). Unduhan memberikan berkas persis seperti yang tersimpan.</p>
+        <div style={{ marginTop: 8 }}>
+          {TIER_INFO.map((t) => (
+            <div className="kv" key={t.value}><span>{t.label}</span><b style={{ fontWeight: 400 }}>{t.desc}</b></div>
+          ))}
+        </div>
+        <p className="hint">Atur per workspace pada kolom “Kompresi media” di tabel bawah.</p>
+      </div>
+
+      <div className="panel">
+        <b>Profil kompresi video A/B/C (batas atas per perangkat — R40)</b>
+        <p className="hint">Selain tingkat kompresi di atas, VIDEO punya profil A/B/C yang menentukan bitrate &amp; batas resolusi. Anda menetapkan BATAS ATAS per workspace; perangkat staf boleh memilih profil yang sama atau lebih rendah — tidak bisa lebih tinggi (contoh: batas B → perangkat hanya bisa B atau C). Berlaku untuk rekaman kamera, kompresi impor, dan potong video. Kamera kini merekam 30fps (kualitas per frame 2× lebih baik) dan batas durasi rekam menyesuaikan otomatis agar hasil selalu lolos batas unggah 80 MB.</p>
+        <div style={{ marginTop: 8 }}>
+          {VIDEO_PROFILE_INFO.map((p) => (
+            <div className="kv" key={p.value}><span>{p.label}</span><b style={{ fontWeight: 400 }}>{p.desc}</b></div>
+          ))}
+        </div>
+        <div style={{ overflowX: 'auto', marginTop: 10 }}>
+          <table className="wsp">
+            <thead><tr><th>Estimasi video (MB/menit)</th>{VIDEO_PROFILES.map((p) => <th key={p}>&nbsp;Profil {p.toUpperCase()}</th>)}</tr></thead>
+            <tbody>{COMPRESSION_TIERS.map((t) => (
+              <tr key={t}><td><b>{TIER_INFO.find((x) => x.value === t)?.label}</b></td>
+                {VIDEO_PROFILES.map((p) => <td key={p} className="num">±{videoMbPerMin(videoSpec(t, p)).toFixed(1)}</td>)}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        <p className="hint">Atur per workspace pada kolom “Profil video” di tabel bawah. Angka perkiraan (±) — hasil nyata bergantung isi video.</p>
+      </div>
+
+      <div className="panel">
+        <b>Pemeliharaan penyimpanan</b>
+        <p className="hint">Mencari berkas yatim (terunggah tetapi tidak tercatat), melepas kuota reservasi kedaluwarsa, dan merapikan log sinkronisasi. Aman dijalankan kapan saja. Perawatan ringan juga berjalan otomatis tiap hari pukul 03:43.</p>
+        <button className="btn block" disabled={maintBusy} onClick={runMaintenance}>{maintBusy ? 'Menjalankan… (bisa beberapa saat)' : 'Jalankan pemeliharaan sekarang'}</button>
+        {maint && (
+          <div style={{ marginTop: 10 }}>
+            <div className="kv"><span>Berkas foto diperiksa</span><b>{maint.photoObjects}</b></div>
+            <div className="kv"><span>Berkas yatim dihapus</span><b>{maint.orphanPhotosDeleted}</b></div>
+            <div className="kv"><span>Thumbnail diperiksa</span><b>{maint.thumbObjects}</b></div>
+            <div className="kv"><span>Thumbnail yatim dihapus</span><b>{maint.orphanThumbsDeleted}</b></div>
+            {maint.releasedExpired && <p className="hint">Kuota reservasi kedaluwarsa juga ikut dilepas.</p>}
+            {maint.more && <p className="err-text">Masih ada berkas lain — jalankan pemeliharaan sekali lagi.</p>}
+          </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <b>Workspace ({wss.length}) — {totalPhotos} foto — {formatBytes(totalUsed)} terpakai</b>
+        {err && <p className="err-text" role="alert">{err}</p>}
+        {ok && <p className="hint" style={{ color: 'var(--ok)' }}>{ok}</p>}
+        {wss.length === 0 ? <p className="empty">Belum ada workspace.</p> : (
+          <div style={{ overflowX: 'auto' }}>
+            <table className="wsp">
+              <thead><tr>
+                <th>Workspace</th><th>Status</th><th className="num">Foto</th><th>Kuota</th><th>Kompresi media</th><th>Profil video</th><th>Dibuat</th><th>Aksi</th>
+              </tr></thead>
+              <tbody>
+                {wss.map((w) => {
+                  const pct = Math.min(100, Math.round(((w.usedBytes + w.reservedBytes) / w.quotaBytes) * 100));
+                  return (
+                    <tr key={w.id}>
+                      <td><b>{w.name}</b><br /><span className="dim">{w.code.slice(0, 4)}-{w.code.slice(4)}</span></td>
+                      <td>{w.status === 'locked'
+                        ? <span className="chip err">Dikunci</span>
+                        : <span className="chip ok">Aktif</span>}</td>
+                      <td className="num">{w.photoCount}</td>
+                      <td>
+                        <div className="meter"><div style={{ width: `${pct}%` }} /></div>
+                        <span className="hint">{formatBytes(w.usedBytes)} / {formatBytes(w.quotaBytes)}{pct >= 90 ? ' — hampir penuh!' : ''}</span>
+                      </td>
+                      <td>
+                        <select className="input" style={{ width: 190, minHeight: 40 }} value={w.compression} disabled={busy} onChange={(e) => saveCompression(w.id, e.target.value)} aria-label={`Kompresi ${w.name}`}>
+                          {TIER_INFO.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                        </select>
+                      </td>
+                      <td>
+                        <select className="input" style={{ width: 120, minHeight: 40 }} value={w.videoProfile} disabled={busy} onChange={(e) => saveVideoProfile(w.id, e.target.value)} aria-label={`Profil video ${w.name}`}>
+                          {VIDEO_PROFILES.map((p) => <option key={p} value={p}>{p.toUpperCase()} — batas atas</option>)}
+                        </select>
+                      </td>
+                      <td className="hint">{new Date(w.createdAt).toLocaleDateString('id-ID')}</td>
+                      <td>
+                        <div className="row wrap" style={{ gap: 6 }}>
+                          <button className="btn" disabled={busy} onClick={() => toggleLock(w)}>{w.status === 'locked' ? 'Buka' : 'Kunci'}</button>
+                          <button className="btn" disabled={busy} onClick={() => setEdit({ id: w.id, kind: 'pin', value: '' })}>Reset PIN</button>
+                          <button className="btn" disabled={busy} onClick={() => setEdit({ id: w.id, kind: 'quota', value: String(Math.ceil(w.quotaBytes / 1e9)) })}>Ubah kuota</button>
+                        </div>
+                        {edit && edit.id === w.id && edit.kind === 'pin' && (
+                          <div className="row" style={{ marginTop: 8 }}>
+                            <input className="input" style={{ width: 160 }} inputMode="numeric" placeholder="PIN baru (6 digit)"
+                              value={edit.value} onChange={(e) => setEdit({ id: w.id, kind: 'pin', value: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
+                            <button className="btn primary" disabled={busy || edit.value.length !== 6} onClick={resetPin}>Simpan PIN</button>
+                            <button className="btn" onClick={() => setEdit(null)}>Batal</button>
+                          </div>
+                        )}
+                        {edit && edit.id === w.id && edit.kind === 'quota' && (
+                          <div className="row" style={{ marginTop: 8 }}>
+                            <input className="input" style={{ width: 160 }} inputMode="numeric" placeholder="Kuota baru (GB)"
+                              value={edit.value} onChange={(e) => setEdit({ id: w.id, kind: 'quota', value: e.target.value.replace(/[^\d]/g, '').slice(0, 4) })} />
+                            <button className="btn primary" disabled={busy || !Number(edit.value)} onClick={saveQuota}>Simpan kuota</button>
+                            <button className="btn" onClick={() => setEdit(null)}>Batal</button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+      <p className="hint" style={{ textAlign: 'center' }}>Halaman ini hanya untuk admin. Admin tidak dapat melihat atau mengunduh foto anak.</p>
+    </div>
+  );
+}

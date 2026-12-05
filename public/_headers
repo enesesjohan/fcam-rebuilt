@@ -1,0 +1,20 @@
+# R83 — aset build vite di-hash pada NAMA BERKASnya (main-aBc123.js):
+# isi berubah = nama berubah, jadi aman & optimal di-cache setahun tanpa
+# revalidasi. Rilis berikutnya cukup mengunduh chunk yang benar-benar berubah
+# (vendor ~185 KB biasanya tetap, nol unduhan ulang). HTML & sw.js TETAP
+# max-age=0 (harus selalu segar) — aturan ini khusus /assets/*.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# R112 — editor video (OpenReel) di /editor/: aplikasi WebCodecs/WebGPU butuh
+# cross-origin isolation (wasm AI multi-thread pakai SharedArrayBuffer) →
+# COOP+COEP, sama seperti deployment resmi OpenReel. Aset dist editor di-hash
+# namanya (immutable setahun, seperti /assets/* utama); html editor tetap
+# max-age=0 supaya tiap buka dapat dist terbaru dari CI.
+/editor/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+  Cross-Origin-Resource-Policy: same-origin
+
+/editor/assets/*
+  Cache-Control: public, max-age=31536000, immutable

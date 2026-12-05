@@ -1,0 +1,64 @@
+========================================================================
+R20 - SUARA & AUDIO - BLOK 5a KLIEN (2026-10-19T04:10:27Z)
+Akar proyek : /opt/fcam-rebuilt
+========================================================================
+
+[0] Tata letak proyek...
+  tata letak OK (src/ shared/ worker/ ada)
+
+[1] Gerbang 1 — BLOK 4 terpasang (7 berkas klien harus persis R20):
+  R20-OK   shared/filename.ts
+  R20-OK   src/lib/types.ts
+  R20-OK   src/lib/settings.ts
+  R20-OK   src/lib/api.ts
+  R20-OK   src/lib/albums.ts
+  R20-OK   src/lib/audiostudio.ts
+  R20-OK   src/components/AudioRecorder.tsx
+
+[2] Gerbang 2 — dependensi R17-R19 (15 berkas, dari impor nyata photos.ts + ReviewScreen R20):
+  ok      shared/states.ts
+  ok      shared/validation.ts
+  ok      src/lib/blobstore.ts
+  ok      src/lib/bulk.ts
+  ok      src/lib/compression.ts
+  ok      src/lib/db.ts
+  ok      src/lib/frameName.ts
+  ok      src/lib/hooks.ts
+  ok      src/lib/seq.ts
+  ok      src/lib/share.ts
+  ok      src/lib/sync.ts
+  ok      src/lib/toast.ts
+  ok      src/lib/zip.ts
+  ok      src/components/Bar.tsx
+  ok      src/components/FrameStrip.tsx
+
+[3] Gerbang 3 — hash per-berkas (basis-ATAU-sudah-R20, idempoten):
+  BASIS-OK     src/lib/photos.ts  (b944b351b9b11b28a6148fd531b41d00429624d7989c3d40b0d48ee5e92980bf)
+  BASIS-OK     src/screens/ReviewScreen.tsx  (4702cc1734ab7f8afd7bca881fb150a9f5da8d5e67a9c4382f7f41bbac552dbf)
+
+Semua gerbang lolos (G1=OK G2=OK G3=OK). Lanjut menulis berkas...
+
+[4] Penulisan berkas (cadangan .r20klien dipertahankan yang pertama):
+- src/lib/photos.ts : menulis...
+  cadangan : src/lib/photos.ts.r20klien
+  hash OK  : src/lib/photos.ts
+- src/screens/ReviewScreen.tsx : menulis...
+  cadangan : src/screens/ReviewScreen.tsx.r20klien
+  hash OK  : src/screens/ReviewScreen.tsx
+
+[5] Verifikasi akhir (2 berkas wajib = versi R20):
+  OK  src/lib/photos.ts
+  OK  src/screens/ReviewScreen.tsx
+
+[6] Pratinjau BLOK 5b/6 — informatif saja, tidak memblokir:
+  src/screens/GalleryScreen.tsx : SESUAI BASIS R19
+  src/styles/app.css : ADA, belum memuat blok R20 (BLOK 6 akan menambahkan)
+
+========================================================================
+VERDICT: SUKSES — 2 berkas ditulis, 0 dilewati (sudah R20).
+
+LANGKAH BERIKUTNYA:
+  1) Kirim isi laporan ini : cat scripts/r20/r20-blok5a-report.txt
+  2) BLOK 5b (GalleryScreen) menyusul setelah saya cek laporan.
+  3) JANGAN jalankan npm run build sekarang — build hanya di BLOK 6.
+========================================================================

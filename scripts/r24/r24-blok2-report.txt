@@ -1,0 +1,143 @@
+== R24 BLOK 2: potong latar - klien + perluasan hosting worker ==
+== gerbang online: ping r17.x + R22 + R23 + bukti R24 BLOK 1 ==
+worker hidup OK ({"ok":true,"r17":"r17.3"})
+dasar R22 OK (rute folder hidup + terlindungi)
+dasar R23 OK (rute salin hidup + terlindungi)
+dasar R24 BLOK 1 OK (model terhosting di R2)
+== gerbang berkas (pemeriksaan ketat oleh patcher) ==
+worker/src/index.ts : pasca-R24-B1 OK
+worker/src/photocopy.ts : R23 OK
+worker/src/models.ts : basis BLOK 1 OK
+src/lib/api.ts : pasca-R23 OK
+src/lib/copyclip.ts : pasca-R23 OK
+src/lib/settings.ts : basis R23 OK
+src/screens/GalleryScreen.tsx : basis R23 OK
+src/styles/app.css : basis R23 OK
+src/lib/cutout.ts : belum ada (normal sebelum R24 BLOK 2)
+-- node/npm: v22.23.3 / 10.9.9
+== unduh payload (6 berkas R24 BLOK 2 terkompres) ==
+coba mirror: https://paste.rs/5XfR9
+unduh OK dari: https://paste.rs/5XfR9
+== gerbang sha payload ==
+sha payload: 02f04014b0a8742d348cbbf8ed3ae53f5b3dd198eca848f8f8badb0bf5c6b829
+sha payload OK
+== ekstrak + gerbang isi ==
+payload scripts/r24/r24b2_patch.mjs: sha OK
+payload scripts/r24/models-r24b2.ts: sha OK
+payload scripts/r24/cutout-r24.ts: sha OK
+payload scripts/r24/settings-r24.ts: sha OK
+payload scripts/r24/galleryscreen-r24.tsx: sha OK
+payload scripts/r24/appcss-r24.css: sha OK
+== pasang 6 side file ke scripts/r24/ (payload = sumber kebenaran) ==
+pasang: scripts/r24/r24b2_patch.mjs OK
+pasang: scripts/r24/models-r24b2.ts OK
+pasang: scripts/r24/cutout-r24.ts OK
+pasang: scripts/r24/settings-r24.ts OK
+pasang: scripts/r24/galleryscreen-r24.tsx OK
+pasang: scripts/r24/appcss-r24.css OK
+== jalankan patcher R24 BLOK 2 (unduh mesin/model -> berkas -> build ==
+== -> deploy -> R2 -> asap) ==
+========================================================================
+R24 BLOK 2 PATCHER - Potong latar: klien + perluasan hosting worker
+========================================================================
+  ROOT            : /opt/fcam-rebuilt
+  side models2    : 262dd5dd
+  side cutout     : a58becbb
+  side settings   : cd73cc18
+  side gallery    : bc74cdcb
+  side css        : 118975dd
+Gerbang side file LOLOS (5 berkas payload utuh)
+========================================================================
+[1] GERBANG PRA-STATE
+  GUARD index.ts pasca-R24-B1 OK (d9075cbd)
+  GUARD photocopy.ts R23 OK
+  GUARD api.ts pasca-R23 OK
+  GUARD copyclip.ts pasca-R23 OK
+  worker/src/models.ts        : basis
+  src/lib/settings.ts         : basis
+  src/screens/GalleryScreen   : basis
+  src/styles/app.css          : basis
+  src/lib/cutout.ts           : hilang
+Pra-state LOLOS (models basis / settings basis / gs basis / css basis / cutout hilang)
+========================================================================
+[2] UNDUH MESIN & MODEL
+  disk bebas: 213865 MB
+  tarball ort: percobaan unduh 1...
+  tarball ort OK (sha d2228df7) - ekstrak dist...
+  mesin ort siap: ort.min.mjs (367950 byte)
+  mesin ort siap: ort-wasm-simd-threaded.mjs (24381 byte)
+  mesin ort siap: ort-wasm-simd-threaded.jsep.mjs (46851 byte)
+  mesin ort siap: ort-wasm-simd-threaded.wasm (14239897 byte)
+  mesin ort siap: ort-wasm-simd-threaded.jsep.wasm (28312028 byte)
+  modnet-fp16.onnx: percobaan unduh 1...
+  modnet-fp16.onnx OK: 12984781 byte, sha 25f165da
+  birefnet-1024-fp16.onnx: sudah terverifikasi di R2 (prefix 1 MB OK) - tak perlu unduh
+========================================================================
+[3] PASANG BERKAS (R24 BLOK 2 tidak menyentuh D1)
+  worker/src/models.ts -> R24 (cadangan .r24b2)
+  src/lib/settings.ts -> R24 (cadangan .r24b2)
+  src/screens/GalleryScreen.tsx -> R24 (cadangan .r24b2)
+  src/styles/app.css -> R24 (cadangan .r24b2)
+  src/lib/cutout.ts -> R24 (cadangan .r24b2)
+  worker/src/models.ts terpasang: hash OK (262dd5dd)
+  src/lib/settings.ts terpasang: hash OK (cd73cc18)
+  src/screens/GalleryScreen.tsx terpasang: hash OK (bc74cdcb)
+  src/styles/app.css terpasang: hash OK (118975dd)
+  src/lib/cutout.ts terpasang: hash OK (a58becbb)
+========================================================================
+[4] BUILD
+  npm run build OK (log r24b2-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r24b2-deploy.log)
+========================================================================
+[6] UNGGAH MODEL & MESIN KE R2
+  bucket R2: sekolah-lens-v2-photos
+  modnet-fp16.onnx: belum terverifikasi - unggah via wrangler...
+  modnet-fp16.onnx: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  modnet-fp16.onnx: terunggah & terverifikasi lewat rute
+  birefnet-1024-fp16.onnx: sudah terverifikasi lewat rute - lewati
+  ort.min.mjs: belum terverifikasi - unggah via wrangler...
+  ort.min.mjs: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  ort.min.mjs: terunggah & terverifikasi lewat rute
+  ort-wasm-simd-threaded.mjs: belum terverifikasi - unggah via wrangler...
+  ort-wasm-simd-threaded.mjs: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  ort-wasm-simd-threaded.mjs: terunggah & terverifikasi lewat rute
+  ort-wasm-simd-threaded.jsep.mjs: belum terverifikasi - unggah via wrangler...
+  ort-wasm-simd-threaded.jsep.mjs: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  ort-wasm-simd-threaded.jsep.mjs: terunggah & terverifikasi lewat rute
+  ort-wasm-simd-threaded.wasm: belum terverifikasi - unggah via wrangler...
+  ort-wasm-simd-threaded.wasm: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  ort-wasm-simd-threaded.wasm: terunggah & terverifikasi lewat rute
+  ort-wasm-simd-threaded.jsep.wasm: belum terverifikasi - unggah via wrangler...
+  ort-wasm-simd-threaded.jsep.wasm: terunggah tapi rute belum terverifikasi - coba lagi dengan --remote
+  ort-wasm-simd-threaded.jsep.wasm: terunggah & terverifikasi lewat rute
+========================================================================
+[7] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                            -> 200  OK
+  GET  /api/share/ping              -> OK (r17.3)
+  POST /api/uploads/reserve         -> 403  OK (terlindungi)
+  GET  /api/folders                 -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy             -> 403  OK (regresi R23 aman)
+  GET  /api/models/modnet-fp16...   -> OK (penuh 12984781 byte, sha 25f165da)
+  GET  /api/models/ort.min.mjs      -> OK (367950 byte, MIME js)
+  GET  ort-wasm...wasm Range 1 MB    -> OK (prefix sha f93204c5)
+  GET  jsep.wasm Range 1 MB          -> OK (prefix sha 9ce5c888)
+  GET  /api/models/tidak-ada.onnx   -> 404  OK (daftar putih)
+========================================================================
+[8] VERDICT
+  hash models.ts (worker) : 262dd5ddb6e019f37a43577cc852af0f0f20790370d0feffc89c7a1541ca78c7
+  hash cutout.ts (klien)  : a58becbb2b99eec41735413289ee448fe3711d5f32a4038a307370fc3eebfb52
+  pra-state : models basis / settings basis / gs basis / css basis / cutout hilang
+  r2        : modnet-fp16.onnx=OK, birefnet-1024-fp16.onnx=OK, ort.min.mjs=OK, ort-wasm-simd-threaded.mjs=OK, ort-wasm-simd-threaded.jsep.mjs=OK, ort-wasm-simd-threaded.wasm=OK, ort-wasm-simd-threaded.jsep.wasm=OK
+  asap      : semua OK
+VERDICT: SUKSES - R24 BLOK 2 (POTONG LATAR) TERPASANG & TERDEPLOY
+Lanjut: uji manual di HP/laptop (tutup-total app dulu): pilih foto -> Potong latar -> Mulai.
+Versi aplikasi kini 2.22 (Pengaturan -> Informasi sistem).
+Laporan: /opt/fcam-rebuilt/scripts/r24/r24b2-patch-report.txt
+patcher exit: 0
+VERDICT BLOK 2: SELESAI - R24 (potong latar) terpasang & terdeploy.
+Kirim ke saya: r24-blok2-report.txt dan r24b2-patch-report.txt.
+Lalu uji manual: tutup-total app, pilih foto -> Potong latar -> Mulai.
+AKHIR BLOK-R24-2 - blok utuh sampai baris terakhir

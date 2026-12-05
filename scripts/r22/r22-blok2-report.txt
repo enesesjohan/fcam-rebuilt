@@ -1,0 +1,58 @@
+== R22 BLOK 2: cek kondisi 8 berkas klien ==
+types.ts         : basis
+merge.ts         : basis
+api.ts           : basis
+settings.ts      : basis
+folders.ts (baru): hilang
+VirtualGrid.tsx  : basis
+app.css          : basis
+GalleryScreen.tsx: basis
+kondisi berkas OK (basis/sudah/hilang)
+== gerbang worker: jangkauan + R22 (folder API) ==
+worker terjangkau (r17.3)
+GET /api/folders -> 401 OK (worker R22 aktif, terlindungi)
+== unduh payload (8 berkas klien R22 terkompres) ==
+coba mirror: https://paste.rs/ESLWq
+unduh OK dari: https://paste.rs/ESLWq
+== gerbang sha payload ==
+sha payload: 3906db4357f55e0ab799b64c9f74b11d36c1c41e95c81aa578eaac863f6eaaa8
+sha payload OK
+== ekstrak + gerbang isi ==
+payload src/lib/types.ts: sha OK
+payload src/lib/merge.ts: sha OK
+payload src/lib/api.ts: sha OK
+payload src/lib/settings.ts: sha OK
+payload src/lib/folders.ts: sha OK
+payload src/components/VirtualGrid.tsx: sha OK
+payload src/styles/app.css: sha OK
+payload src/screens/GalleryScreen.tsx: sha OK
+== pasang 8 berkas (idempoten, cadangan .r22k) ==
+cadangan R21: src/lib/types.ts.r22k
+pasang: src/lib/types.ts OK
+cadangan R21: src/lib/merge.ts.r22k
+pasang: src/lib/merge.ts OK
+cadangan R21: src/lib/api.ts.r22k
+pasang: src/lib/api.ts OK
+cadangan R21: src/lib/settings.ts.r22k
+pasang: src/lib/settings.ts OK
+pasang baru: src/lib/folders.ts OK (tanpa cadangan - berkas baru)
+cadangan R21: src/components/VirtualGrid.tsx.r22k
+pasang: src/components/VirtualGrid.tsx OK
+cadangan R21: src/styles/app.css.r22k
+pasang: src/styles/app.css OK
+cadangan R21: src/screens/GalleryScreen.tsx.r22k
+pasang: src/screens/GalleryScreen.tsx OK
+berubah run ini: 8 berkas
+== build (npm run build) ==
+npm run build OK (log r22k-build.log)
+== deploy (npx wrangler deploy) ==
+npx wrangler deploy OK (log r22k-deploy.log)
+== uji asap ==
+GET / -> 200 OK
+ping -> r17.3 OK
+POST reserve -> 403 OK (terlindungi)
+GET /api/folders -> 401 OK (terlindungi)
+VERDICT BLOK 2: SELESAI - klien R22 (folder galeri) terpasang dan terdeploy.
+Uji di HP: buka Galeri -> tombol Folder -> buat folder, pilih foto -> Folder... -> pindahkan.
+Kirim ke saya isi r22-blok2-report.txt.
+AKHIR BLOK-2 - blok utuh sampai baris terakhir

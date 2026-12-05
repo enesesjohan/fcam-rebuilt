@@ -1,0 +1,56 @@
+/* ============================================================================
+   UI1 (v2.50): halaman admin ber-TAB + dipoles.
+   Struktur: .adm (lebar aman) > .adm-head (tajuk lengket) > .adm-tabs (navigasi
+   4 tab, lengket di bawah tajuk) > kartu dasbor .adm-stats > panel per tab.
+   Kelas lama (.adm, .adm-head, table.wsp) dipertahankan agar panel warisan
+   R17-R51 tampil tanpa perubahan markup.
+   ============================================================================ */
+.adm { max-width: 1100px; margin: 0 auto; padding: 0 16px 48px; width: 100%; }
+.adm-head { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); margin-bottom: 0; position: sticky; top: 0; background: var(--bg); z-index: 10; }
+.adm-head .brand { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-user { font-weight: 700; color: var(--text); border-color: var(--accent); color: var(--accent); }
+
+/* ---- UI1: navigasi tab (lengket bersama tajuk; menggulir horizontal di HP) ---- */
+.adm-tabs { position: sticky; top: 53px; z-index: 9; display: flex; gap: 4px; padding: 8px 0 10px; background: var(--bg); overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.adm-tabs::-webkit-scrollbar { display: none; }
+.adm-tabs button { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text-2); font-weight: 600; font-size: 13px; white-space: nowrap; position: relative; }
+.adm-tabs button:hover { background: var(--surface-2); color: var(--text); }
+.adm-tabs button.sel { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; font-weight: 700; }
+.admtab-dot { position: absolute; top: 6px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--surface); }
+.adm-tabs button.sel .admtab-dot { box-shadow: 0 0 0 2px var(--accent-fill); }
+
+/* pesan sukses global (dulu hanya muncul di panel tabel workspace) */
+.adm-ok { color: var(--ok); font-size: var(--fs-s); margin: 10px 0 0; font-weight: 600; }
+
+/* ---- UI1: kartu dasbor (tab Ringkasan) — angka besar, ikon, meter ---- */
+.adm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 14px 0 16px; }
+.stat { display: flex; flex-direction: column; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 12px; min-width: 0; }
+.stat-ic { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-fill); color: var(--on-accent); margin-bottom: 6px; }
+.stat-n { font-size: 22px; font-weight: 800; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.stat-n .stat-d { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.stat-l { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+@media (max-width: 640px) { .adm-stats { grid-template-columns: repeat(2, 1fr); } .stat-n { font-size: 19px; } }
+
+/* ---- UI1: layar masuk admin — kartu tengah yang tenang ---- */
+.adm-login { min-height: 100dvh; display: grid; place-items: center; padding: 24px 16px; }
+.adm-login-card { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 28px 24px 20px; box-shadow: 0 22px 60px rgba(0,0,0,.45); }
+.adm-login-brand { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-bottom: 20px; }
+.adm-login-sub { font-size: 12px; color: var(--text-2); letter-spacing: .12em; text-transform: uppercase; }
+.adm-login-card .input.big { text-align: center; letter-spacing: .04em; }
+.adm-login-help { text-align: center; margin-top: 14px; }
+.adm-login-help code { display: block; margin: 6px 0 0; font-size: 10.5px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; word-break: break-all; line-height: 1.5; }
+
+/* ---- tabel workspace warisan (R17+) + pemolesan UI1 ---- */
+table.wsp { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.wsp th, table.wsp td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.wsp th { color: var(--text-2); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+table.wsp td.num, table.wsp th.num { text-align: right; }
+table.wsp thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; } /* kepala tabel tetap terlihat saat menggulir panel tinggi */
+table.wsp tbody tr { transition: background-color .12s ease; }
+table.wsp tbody tr:hover { background: var(--surface-2); }
+
+/* panel sedikit lebih lapang (berlaku seluruh tab) */
+.adm .panel { border-radius: 14px; }
+
+/* catatan kaki halaman */
+.adm-foot { margin-top: 18px; }

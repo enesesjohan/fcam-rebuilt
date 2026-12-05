@@ -1,0 +1,64 @@
+== R23 BLOK 1: salin/tempel fisik - sisi worker ==
+== gerbang worker R22 (ping r17.3 + rute folder) ==
+worker hidup OK (r17.3)
+dasar R22 OK (rute folder hidup + terlindungi)
+== kondisi berkas worker (info sha; pemeriksaan ketat oleh patcher) ==
+worker/src/index.ts : 2d53bc253f9651a3651c4e0b7509cd37ce86ea03712e193cc3b3228a6b47e611
+worker/src/photocopy.ts belum ada (normal sebelum R23)
+== unduh payload (2 berkas R23 terkompres) ==
+coba mirror: https://paste.rs/FLXjT
+unduh OK dari: https://paste.rs/FLXjT
+== gerbang sha payload ==
+sha payload: 4794ec31798591811b4c087b30b95948fa1a7cff3db9da9c1ad6730cf581601f
+sha payload OK
+== ekstrak + gerbang isi ==
+payload scripts/r23/r23_patch.mjs: sha OK
+payload scripts/r23/photocopy-r23.ts: sha OK
+== pasang 2 side file ke scripts/r23/ (payload = sumber kebenaran) ==
+pasang: scripts/r23/r23_patch.mjs OK
+pasang: scripts/r23/photocopy-r23.ts OK
+== jalankan patcher R23 (berkas -> build -> deploy -> asap) ==
+========================================================================
+R23 PATCHER - Salin/tempel fisik (sisi worker)
+========================================================================
+  ROOT          : /opt/fcam-rebuilt
+  side copy     : 13141a06
+  index.ts      : 2d53bc25
+========================================================================
+[1] GERBANG PRA-STATE
+  worker/src/index.ts : basis
+  worker/src/photocopy.ts : basis
+Pra-state LOLOS (index basis / photocopy basis)
+========================================================================
+[2] PATCH (R23 tidak butuh migrasi D1 - skema tidak berubah)
+  worker/src/photocopy.ts -> R23  (cadangan .r23bak, hash pasca 13141a06)
+  worker/src/index.ts -> R23  (cadangan .r23bak, hash pasca 9a403a15)
+  index.ts pasca-tambal: hash OK (9a403a15)
+  berubah run ini: worker/src/photocopy.ts, worker/src/index.ts
+========================================================================
+[3] BUILD
+  npm run build OK (log r23-build.log)
+========================================================================
+[4] DEPLOY
+  npx wrangler deploy OK (log r23-deploy.log)
+========================================================================
+[5] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                          -> 200  OK
+  GET  /api/share/ping            -> OK (r17.3)
+  POST /api/uploads/reserve        -> 403  OK (terlindungi)
+  GET  /api/folders               -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy           -> 403  OK (rute salin hidup + terlindungi)
+========================================================================
+[6] VERDICT
+  hash photocopy.ts : 13141a06258904417ad8c83f97fd4e695386ab1b7de4f34d02771d148f507e71
+  hash index.ts     : 9a403a1548c9ebf6e5021af7d3381951d0e1d29c337fc34876d82119ee97bee8
+  pra-state : index basis / photocopy basis
+  asap      : semua OK
+VERDICT: SUKSES - R23 WORKER TERPASANG & TERDEPLOY
+Lanjut: blok 2 klien R23 (salin/tempel UI + tarik-lepas antar folder).
+Laporan: /opt/fcam-rebuilt/scripts/r23/r23-patch-report.txt
+patcher exit: 0
+VERDICT BLOK 1: SELESAI - worker R23 (salin/tempel fisik) terpasang & terdeploy.
+Kirim ke saya: r23-blok1-report.txt dan r23-patch-report.txt.
+AKHIR BLOK-R23-1 - blok utuh sampai baris terakhir

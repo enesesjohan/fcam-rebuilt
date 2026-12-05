@@ -1,0 +1,6 @@
+.adm { max-width: 1100px; margin: 0 auto; padding: 0 16px 48px; width: 100%; }
+.adm-head { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--line); margin-bottom: 16px; position: sticky; top: 0; background: var(--bg); z-index: 10; }
+table.wsp { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.wsp th, table.wsp td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+table.wsp th { color: var(--text-2); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+table.wsp td.num, table.wsp th.num { text-align: right; }

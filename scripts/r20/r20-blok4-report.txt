@@ -1,0 +1,96 @@
+========================================================================
+R20 - SUARA & AUDIO - BLOK 4 KLIEN v2 (2026-10-19T02:13:43Z)
+Akar proyek : /opt/fcam-rebuilt
+========================================================================
+
+[0] Tata letak proyek...
+  tata letak OK (src/ shared/ worker/ ada)
+
+[1] Gerbang 1 — worker sudah terpatch (shared/validation.ts):
+  MAX_AUDIO_BYTES : ADA  (patcher v2 terpasang)
+  AUDIO_MIME : ADA
+  detectAudioMime : ADA
+  isAllowedAudioMime : ADA
+  uploads.ts: r20MimeOk : ADA
+  uploads.ts: audio_upload : ADA
+
+[2] Gerbang 2 — dependensi R17-R19 (24 berkas):
+  ok      src/camera/recorder.ts
+  ok      src/components/Bar.tsx
+  ok      src/components/ContextMenu.tsx
+  ok      src/components/FrameStrip.tsx
+  ok      src/components/SystemInfoModal.tsx
+  ok      src/components/VirtualGrid.tsx
+  ok      src/lib/blobstore.ts
+  ok      src/lib/bulk.ts
+  ok      src/lib/compression.ts
+  ok      src/lib/db.ts
+  ok      src/lib/frameName.ts
+  ok      src/lib/hooks.ts
+  ok      src/lib/moments.ts
+  ok      src/lib/qr.ts
+  ok      src/lib/search.ts
+  ok      src/lib/seq.ts
+  ok      src/lib/share.ts
+  ok      src/lib/sync.ts
+  ok      src/lib/toast.ts
+  ok      src/lib/videostudio.ts
+  ok      src/lib/zip.ts
+  ok      shared/quota.ts
+  ok      shared/states.ts
+  ok      shared/validation.ts
+
+[3] Gerbang 3 — hash per-berkas (basis-ATAU-sudah-R20, idempoten):
+  BASIS-OK     shared/filename.ts  (7ec607b2132d4113c52d72d7d1ed631b808eb244efcbc37d9456452d99b1ecb4)
+  BASIS-OK     src/lib/types.ts  (173befec1a49706341b480329ffcad86836c155f8857ffd9786733df8b52ea9d)
+  BASIS-OK     src/lib/settings.ts  (ddc0b4061ef2951b9f143315d30d561e3a6828cf2752abf88227a92b13c9d012)
+  BASIS-OK     src/lib/api.ts  (b979ac77f23c76777289e56877cc5573780bc9eda48af77b449e0ff8f2a202dd)
+  BASIS-OK     src/lib/albums.ts  (ddf84610743812c906c9f5e9af622d4a43be78ad6c72a251cd035cb258d62be8)
+  BARU         src/lib/audiostudio.ts  (akan dibuat)
+  BARU         src/components/AudioRecorder.tsx  (akan dibuat)
+
+Semua gerbang lolos (G1=OK G2=OK G3=OK). Lanjut menulis berkas...
+
+[4] Penulisan berkas (cadangan .r20klien dipertahankan yang pertama):
+- shared/filename.ts : menulis...
+  cadangan : shared/filename.ts.r20klien
+  hash OK  : shared/filename.ts
+- src/lib/types.ts : menulis...
+  cadangan : src/lib/types.ts.r20klien
+  hash OK  : src/lib/types.ts
+- src/lib/settings.ts : menulis...
+  cadangan : src/lib/settings.ts.r20klien
+  hash OK  : src/lib/settings.ts
+- src/lib/api.ts : menulis...
+  cadangan : src/lib/api.ts.r20klien
+  hash OK  : src/lib/api.ts
+- src/lib/albums.ts : menulis...
+  cadangan : src/lib/albums.ts.r20klien
+  hash OK  : src/lib/albums.ts
+- src/lib/audiostudio.ts : berkas BARU...
+  hash OK  : src/lib/audiostudio.ts
+- src/components/AudioRecorder.tsx : berkas BARU...
+  hash OK  : src/components/AudioRecorder.tsx
+
+[5] Verifikasi akhir (7 berkas wajib = versi R20):
+  OK  shared/filename.ts
+  OK  src/lib/types.ts
+  OK  src/lib/settings.ts
+  OK  src/lib/api.ts
+  OK  src/lib/albums.ts
+  OK  src/lib/audiostudio.ts
+  OK  src/components/AudioRecorder.tsx
+
+[6] Pratinjau BLOK 5a/5b — informatif saja, tidak memblokir:
+  src/lib/photos.ts : SESUAI BASIS R19
+  src/screens/ReviewScreen.tsx : SESUAI BASIS R19
+  src/screens/GalleryScreen.tsx : SESUAI BASIS R19
+
+========================================================================
+VERDICT: SUKSES — 7 berkas ditulis, 0 dilewati (sudah R20).
+
+LANGKAH BERIKUTNYA:
+  1) Kirim isi laporan ini : cat scripts/r20/r20-blok4-report.txt
+  2) BLOK 5a (photos.ts + ReviewScreen) menyusul setelah saya cek laporan.
+  3) JANGAN jalankan npm run build sekarang — build hanya di BLOK 6.
+========================================================================

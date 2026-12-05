@@ -1,0 +1,608 @@
+#!/usr/bin/env node
+// ============================================================================
+// R20 — SUARA & AUDIO — PATCHER OTOMATIS (worker side) v1
+// ============================================================================
+// Memungkinkan worker menerima media audio (Rilis 20) TANPA mengubah perilaku
+// foto/video yang sudah ada. Semua perubahan ADDITIF + idempoten + bisa rollback.
+//
+//   1. Baca tata letak proyek (wrangler.toml ATAU wrangler.jsonc/json)
+//   2. Temukan berkas target: shared/validation.ts (dari impor) + berkas rute
+//      unggah (yang memuat '/api/uploads/reserve')
+//   3. Cadangkan kedua berkas -> *.r20bak (cadangan PERTAMA dipertahankan)
+//   4. GERBANG: verifikasi jangkar (ALLOWED_MIME, detectMime, MAX_VIDEO_BYTES,
+//      isValidSize, cek kind) — bila bentuk tidak dikenali -> berhenti + laporan
+//   5. GERBANG SKEMA LIVE: wrangler d1 execute sqlite_master -> kolom photos.kind
+//      harus ADA dan TIDAK ada CHECK yang membatasi kind/mime (kalau ada ->
+//      berhenti jujur, butuh keputusan manual)
+//   6. Terapkan patch (marker blok /* R20: audio */ — komentar blok, aman di dalam array):
+//        validation.ts: +ALLOWED_MIME audio, +MAX_AUDIO_BYTES, +isValidAudioSize,
+//                       +detectMime (RIFF/WAVE, ID3, frame-sync mp3), +kind audio
+//        uploads.ts   : relaksasi cek magic-bytes (audio/webm dalam kontainer
+//                       webm, audio/mp4 dalam kontainer mp4), cek ukuran audio,
+//                       kind audio
+//   7. Uji keras: tsc worker + npm run build (klien) — gagal -> cadangan dipulihkan
+//   8. Deploy worker + uji asap (aplikasi hidup, share ping R17 tetap 200,
+//      endpoint unggah tetap menjawab)
+//   9. Laporan lengkap -> scripts/r20/r20-report.txt + perintah rollback tercetak
+//
+// Env: R20_SKIP_REMOTE=1 (lewati skema live/deploy/smoke), R20_SKIP_BUILD=1
+//      (lewati build klien), R20_BASE=<url aplikasi>.
+// ============================================================================
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const STAGE = HERE;                                    // scripts/r20
+const ROOT = path.resolve(STAGE, '..', '..');          // akar proyek
+const SKIP_REMOTE = process.env.R20_SKIP_REMOTE === '1';
+const SKIP_BUILD = process.env.R20_SKIP_BUILD === '1';
+const BASE = process.env.R20_BASE || 'https://focas.alfurqon.or.id';
+const TOKEN_FILE = '/root/.cf-api-token';
+const MARK = '// R20: audio';
+const AUDIO_MIMES_SRC = "'audio/webm', 'audio/mp4', 'audio/wav', 'audio/mpeg'";
+
+const report = [];
+function log(s) { console.log(s); report.push(s); }
+function logk(s) { console.log('  ' + s); report.push('  ' + s); }
+function line() { log('='.repeat(72)); }
+function fail(msg) {
+  line();
+  log('BERHENTI: ' + msg);
+  log('Tidak ada perubahan yang diterapkan.');
+  log('Kirim berkas scripts/r20/r20-report.txt ke saya untuk penyesuaian.');
+  finish(1);
+}
+function finish(code) {
+  const out = path.join(STAGE, 'r20-report.txt');
+  fs.writeFileSync(out, report.join('\n') + '\n', 'utf8');
+  console.log('\nLaporan lengkap: ' + out);
+  process.exit(code);
+}
+function run(cmd, opts = {}) {
+  log('$ ' + cmd + (opts.cwd ? '   [cwd: ' + path.relative(ROOT, opts.cwd) + ']' : ''));
+  execSync(cmd, {
+    stdio: 'inherit',
+    cwd: opts.cwd || ROOT,
+    timeout: opts.timeout || 420000,
+    shell: '/bin/bash',
+    env: { ...process.env, ...(opts.env || {}) },
+  });
+}
+function tryRun(cmd, opts = {}) { try { run(cmd, opts); return true; } catch { return false; } }
+
+line();
+log('R20 - SUARA & AUDIO - PATCHER WORKER v1 (' + new Date().toISOString() + ')');
+log('Akar proyek : ' + ROOT);
+line();
+
+// ---------------------------------------------------------------------------
+// 0) PARSE JSONC (komentar // /* */ di luar string + koma buntut) -> objek JSON
+// ---------------------------------------------------------------------------
+function parseWranglerJson(text) {
+  let out = '';
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const c = text[i];
+    const d = i + 1 < n ? text[i + 1] : '';
+    if (c === '"') {
+      out += c;
+      i++;
+      while (i < n) {
+        const ch = text[i];
+        if (ch === '\\' && i + 1 < n) { out += ch + text[i + 1]; i += 2; continue; }
+        out += ch;
+        i++;
+        if (ch === '"') break;
+      }
+      continue;
+    }
+    if (c === '/' && d === '/') { while (i < n && text[i] !== '\n') i++; continue; }
+    if (c === '/' && d === '*') { i += 2; while (i < n && !(text[i] === '*' && text[i + 1] === '/')) i++; i += 2; continue; }
+    if (c === ',') {
+      let j = i + 1;
+      while (j < n) {
+        const cj = text[j];
+        const dj = j + 1 < n ? text[j + 1] : '';
+        if (/\s/.test(cj)) { j++; continue; }
+        if (cj === '/' && dj === '/') { while (j < n && text[j] !== '\n') j++; continue; }
+        if (cj === '/' && dj === '*') { j += 2; while (j < n && !(text[j] === '*' && text[j + 1] === '/')) j++; j += 2; continue; }
+        break;
+      }
+      if (j < n && (text[j] === '}' || text[j] === ']')) { i++; continue; }
+    }
+    out += c;
+    i++;
+  }
+  return JSON.parse(out);
+}
+
+// ---------------------------------------------------------------------------
+// 1) TATA LETAK (wrangler.toml ATAU wrangler.jsonc/json)
+// ---------------------------------------------------------------------------
+log('[1] Membaca tata letak proyek...');
+let cfgPath = null;
+let cfgIsJson = false;
+for (const cand of [
+  { p: path.join(ROOT, 'wrangler.toml'), json: false },
+  { p: path.join(ROOT, 'worker', 'wrangler.toml'), json: false },
+  { p: path.join(ROOT, 'wrangler.json'), json: true },
+  { p: path.join(ROOT, 'worker', 'wrangler.json'), json: true },
+  { p: path.join(ROOT, 'wrangler.jsonc'), json: true },
+  { p: path.join(ROOT, 'worker', 'wrangler.jsonc'), json: true },
+]) {
+  if (fs.existsSync(cand.p)) { cfgPath = cand.p; cfgIsJson = cand.json; break; }
+}
+if (!cfgPath) fail('wrangler.toml / wrangler.jsonc tidak ditemukan (dicari di ./ dan ./worker/).');
+const tomlDir = path.dirname(cfgPath);
+const cfgRaw = fs.readFileSync(cfgPath, 'utf8');
+
+let cfgObj = null;
+const tomlEntries = [];
+if (cfgIsJson) {
+  try { cfgObj = parseWranglerJson(cfgRaw); }
+  catch (e) { fail(path.basename(cfgPath) + ' tidak bisa diparse: ' + (e && e.message)); }
+} else {
+  let curSection = '';
+  for (const rawLine of cfgRaw.split('\n')) {
+    const l = rawLine.trim();
+    const sm = l.match(/^\[\[?([^\]]+)\]?\]/);
+    if (sm) { curSection = sm[1].trim(); continue; }
+    if (!l || l.startsWith('#')) continue;
+    const km = l.match(/^([A-Za-z0-9_]+)\s*=\s*(.*)$/);
+    if (km) tomlEntries.push({ section: curSection, key: km[1], value: km[2].trim() });
+  }
+}
+const tomlGet = (key, section = '') => {
+  const e = tomlEntries.find(x => x.key === key && (section === '' ? x.section === '' : x.section === section));
+  return e ? e.value : null;
+};
+const stripQ = (v) => (v == null ? null : v.replace(/^["']|["']$/g, ''));
+const jD1 = cfgObj && Array.isArray(cfgObj.d1_databases) ? cfgObj.d1_databases[0] : null;
+
+const mainFromCfg = cfgObj
+  ? (typeof cfgObj.main === 'string' ? cfgObj.main : null)
+  : (stripQ(tomlGet('main')) || stripQ(tomlGet('main', 'build')));
+if (!mainFromCfg) fail('Tidak menemukan "main" (entry worker) di config wrangler.');
+const entry = path.resolve(tomlDir, mainFromCfg);
+if (!fs.existsSync(entry)) fail('Entry worker tidak ditemukan: ' + entry);
+const wsrc = path.dirname(entry); // worker/src
+
+const migDirRaw = cfgObj
+  ? (jD1 && jD1.migrations_dir ? String(jD1.migrations_dir) : null)
+  : (stripQ(tomlGet('migrations_dir', 'd1_databases')) || stripQ(tomlGet('migrations_dir')));
+let migrationsDir = migDirRaw ? path.resolve(tomlDir, migDirRaw) : path.join(tomlDir, 'migrations');
+if (!fs.existsSync(migrationsDir)) fail('Folder migrasi tidak ditemukan: ' + migrationsDir);
+
+const d1Binding = cfgObj
+  ? (jD1 ? String(jD1.binding || '') : '')
+  : (stripQ(tomlGet('binding', 'd1_databases')) || '');
+const d1Name = cfgObj ? (jD1 ? (jD1.database_name || null) : null) : stripQ(tomlGet('database_name', 'd1_databases'));
+
+let workerTsconfig = null;
+for (const c of [path.join(wsrc, '..', 'tsconfig.json'), path.join(wsrc, 'tsconfig.json')]) {
+  if (fs.existsSync(c)) { workerTsconfig = c; break; }
+}
+
+logk('config wrangler: ' + path.relative(ROOT, cfgPath) + (cfgIsJson ? ' (JSON)' : ' (TOML)'));
+logk('entry worker  : ' + path.relative(ROOT, entry));
+logk('folder src    : ' + path.relative(ROOT, wsrc));
+logk('migrasi       : ' + path.relative(ROOT, migrationsDir) + ' (' + fs.readdirSync(migrationsDir).filter(f => f.endsWith('.sql')).length + ' berkas)');
+logk('D1            : binding=' + d1Binding + ' db=' + d1Name);
+logk('tsconfig worker: ' + (workerTsconfig ? path.relative(ROOT, workerTsconfig) : '-'));
+
+// ---------------------------------------------------------------------------
+// 2) BERKAS TARGET: rute unggah + shared/validation (dari jalur impor nyata)
+// ---------------------------------------------------------------------------
+log('[2] Mencari berkas target...');
+let uploadPath = null;
+for (const f of fs.readdirSync(wsrc).filter(f => f.endsWith('.ts')).sort()) {
+  const p = path.join(wsrc, f);
+  if (/\/api\/uploads\/reserve/.test(fs.readFileSync(p, 'utf8'))) { uploadPath = p; break; }
+}
+if (!uploadPath) fail('Tidak menemukan berkas worker yang menangani /api/uploads/reserve di ' + wsrc);
+logk('rute unggah   : ' + path.relative(ROOT, uploadPath));
+
+const upSrc0 = fs.readFileSync(uploadPath, 'utf8');
+const vImport = upSrc0.match(/from\s+'([^']+validation)'/);
+let validationPath = null;
+if (vImport) {
+  const cand = path.resolve(path.dirname(uploadPath), vImport[1] + '.ts');
+  if (fs.existsSync(cand)) validationPath = cand;
+}
+if (!validationPath) {
+  for (const c of [
+    path.join(ROOT, 'shared', 'validation.ts'),
+    path.join(tomlDir, 'shared', 'validation.ts'),
+    path.join(wsrc, '..', '..', 'shared', 'validation.ts'),
+  ]) if (fs.existsSync(c)) { validationPath = c; break; }
+}
+if (!validationPath) fail('Tidak menemukan shared/validation.ts (dari impor: ' + (vImport ? vImport[1] : '-') + ').');
+logk('validation    : ' + path.relative(ROOT, validationPath));
+
+let valSrc = fs.readFileSync(validationPath, 'utf8');
+let upSrc = upSrc0;
+
+// ---------------------------------------------------------------------------
+// 3) CADANGAN (cadangan pertama dipertahankan agar rollback selalu ke ASLI)
+// ---------------------------------------------------------------------------
+const valBak = validationPath + '.r20bak';
+const upBak = uploadPath + '.r20bak';
+if (!fs.existsSync(valBak)) fs.copyFileSync(validationPath, valBak);
+if (!fs.existsSync(upBak)) fs.copyFileSync(uploadPath, upBak);
+logk('cadangan      : ' + path.relative(ROOT, valBak) + ' , ' + path.relative(ROOT, upBak));
+
+// ---------------------------------------------------------------------------
+// 4) GERBANG JANGKAR — kenali bentuk kode sebelum menyentuh apa pun
+// ---------------------------------------------------------------------------
+log('[3] Gerbang jangkar (mengenali bentuk kode nyata)...');
+
+// 4a. ALLOWED_MIME harus berupa ARRAY literal
+const amMatch = valSrc.match(/ALLOWED_MIME[^\]=]*=\s*\[([^\]]*)\]/);
+if (!amMatch) {
+  fail('ALLOWED_MIME tidak ditemukan / bukan array literal di ' + path.relative(ROOT, validationPath) + '.');
+}
+logk('ALLOWED_MIME  : array (' + (amMatch[1].split(',').length) + ' entri)' + (/audio\/webm/.test(amMatch[1]) ? ' — SUDAH berisi audio (idempoten)' : ''));
+
+// 4b. detectMime harus ada
+const dmStart = valSrc.search(/export\s+function\s+detectMime\b/);
+if (dmStart < 0) fail('Fungsi detectMime tidak ditemukan di validation.ts.');
+const dmEnd = valSrc.indexOf('export', dmStart + 10);
+const dmBody = valSrc.slice(dmStart, dmEnd < 0 ? undefined : dmEnd);
+if (!/return\s+null/.test(dmBody)) fail('detectMime ditemukan tetapi tanpa "return null" yang diharapkan.');
+logk('detectMime    : ditemukan' + (/audio\/wav/.test(dmBody) ? ' — SUDAH tahu audio (idempoten)' : ''));
+
+// 4c. MAX_VIDEO_BYTES wajib ada (dibuktikan oleh impor klien)
+if (!/MAX_VIDEO_BYTES/.test(valSrc)) fail('MAX_VIDEO_BYTES tidak ditemukan di validation.ts (seharusnya ada — klien mengimpornya).');
+logk('MAX_VIDEO_BYTES: ditemukan');
+
+// 4d. isValidSize dipakai di rute unggah? (bentuk argumen dicatat; kenali juga bentuk terpatch)
+const isvMatch = upSrc.match(/!isValidSize\(([^)]*)\)/);
+const isvPatched = /isValidAudioSize\([^)]*\)\s*\)\s*throw/.test(upSrc);
+logk('isValidSize   : ' + (isvPatched ? 'sudah sadar-audio (idempoten)' : isvMatch ? 'dipanggil dengan (' + isvMatch[1].trim() + ')' : 'TIDAK ditemukan di rute unggah (cek ukuran inline?)'));
+
+// 4e. cek kind — dicatat, dipatch bila cocok pola
+const kindCheckVal = /['"]photo['"][^\n]*['"]video['"]|['"]video['"][^\n]*['"]photo['"]/.test(valSrc);
+const kindCheckUp = /kind\s*!==\s*['"]photo['"]|kind\s*!==\s*['"]video['"]|\[\s*['"]photo['"]\s*,\s*['"]video['"]\s*\]\s*\.includes|kind\s*===\s*['"]video['"]\s*\?/.test(upSrc);
+logk('cek kind      : validation=' + (kindCheckVal ? 'ada' : 'tidak ada') + ' , rute unggah=' + (kindCheckUp ? 'ada' : 'tidak ada'));
+
+// 4f. perbandingan mime hasil deteksi vs deklarasi (magic bytes)
+const upLines = upSrc.split('\n');
+const detLineIdx = upLines.map((l, i) => (/\bdetectMime\s*\(/.test(l) ? i : -1)).filter(i => i >= 0);
+if (!detLineIdx.length) fail('Pemanggilan detectMime tidak ditemukan di ' + path.relative(ROOT, uploadPath) + '.');
+let mimeCmpLine = -1;
+for (const i of detLineIdx) {
+  for (let j = i; j <= Math.min(i + 3, upLines.length - 1); j++) {
+    if (/r20MimeOk\(/.test(upLines[j])) { mimeCmpLine = j; break; }   // sudah terpatch (idempoten)
+    if (/!==\s*\w+\.mime\b|\w+\.mime\s*!==/.test(upLines[j])) { mimeCmpLine = j; break; }
+  }
+  if (mimeCmpLine >= 0) break;
+}
+if (mimeCmpLine < 0) fail('Perbandingan mime hasil deteksi vs meta.mime tidak ditemukan dekat pemanggilan detectMime.');
+logk('cek magic byte: baris ' + (mimeCmpLine + 1) + ' -> ' + upLines[mimeCmpLine].trim().slice(0, 90));
+
+// ---------------------------------------------------------------------------
+// 5) GERBANG SKEMA LIVE (D1) — kolom photos.kind wajib ada, tanpa CHECK kind/mime
+// ---------------------------------------------------------------------------
+const TOKEN = fs.existsSync(TOKEN_FILE) ? fs.readFileSync(TOKEN_FILE, 'utf8').trim() : (process.env.CLOUDFLARE_API_TOKEN || '');
+function wranglerEnv() { return TOKEN ? { CLOUDFLARE_API_TOKEN: TOKEN } : {}; }
+if (!SKIP_REMOTE) {
+  log('[4] Gerbang skema live (D1 remote)...');
+  if (!d1Name) fail('Nama database D1 tidak ketemu di config (butuh untuk cek skema live).');
+  let raw = '';
+  try {
+    raw = execSync('npx wrangler d1 execute ' + d1Name + ' --remote --json --command "SELECT sql FROM sqlite_master WHERE type=\'table\' AND name=\'photos\'"', {
+      cwd: tomlDir, timeout: 180000, shell: '/bin/bash', env: { ...process.env, ...wranglerEnv() },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).toString();
+  } catch (e) {
+    fail('Tidak bisa membaca skema live D1: ' + ((e && e.stderr && e.stderr.toString().slice(0, 400)) || e.message));
+  }
+  let photosSql = null;
+  try {
+    const j = JSON.parse(raw);
+    const rows = Array.isArray(j) ? (j[0] && j[0].results) : j.results;
+    photosSql = rows && rows[0] && rows[0].sql ? String(rows[0].sql) : null;
+  } catch { /* coba cari string CREATE TABLE mentah */
+    const m = raw.match(/CREATE TABLE[^"\\]*/i);
+    photosSql = m ? m[0] : null;
+  }
+  if (!photosSql) fail('Skema tabel photos tidak terbaca dari D1 live. Output: ' + raw.slice(0, 300));
+  logk('photos DDL terbaca (' + photosSql.length + ' karakter)');
+  const hasKindCol = /(^|[,(\s])kind(\s|,)/.test(photosSql.replace(/\n/g, ' '));
+  if (!hasKindCol) {
+    fail('Kolom photos.kind TIDAK ADA di skema live — tidak cocok dengan asumsi R20 (data.ts membaca kind). Kirim laporan ini untuk analisa.');
+  }
+  const kindCheck = photosSql.match(/CHECK\s*\([^)]*kind[^)]*\)/i);
+  if (kindCheck && !/audio/i.test(kindCheck[0])) {
+    fail('Tabel photos punya CHECK pada kolom kind: ' + kindCheck[0].trim() + '\n  SQLite tidak bisa menghapus CHECK tanpa membangun ulang tabel — butuh keputusan manual. Kirim laporan ini.');
+  }
+  const mimeCheck = photosSql.match(/CHECK\s*\([^)]*mime[^)]*\)/i);
+  if (mimeCheck && !/audio/i.test(mimeCheck[0])) {
+    fail('Tabel photos punya CHECK pada kolom mime: ' + mimeCheck[0].trim() + '\n  Butuh keputusan manual. Kirim laporan ini.');
+  }
+  logk('kolom kind ada, tanpa CHECK pembatas kind/mime -> aman untuk audio');
+} else {
+  log('[4] R20_SKIP_REMOTE=1 -> gerbang skema live dilewati.');
+}
+
+// ---------------------------------------------------------------------------
+// 6) PATCH shared/validation.ts (idempoten)
+// ---------------------------------------------------------------------------
+log('[5] Patch ' + path.relative(ROOT, validationPath) + '...');
+{
+  // 6a. ALLOWED_MIME += mime audio
+  if (!/audio\/webm/.test(amMatch[1])) {
+    const inner = amMatch[1].replace(/\s+$/, '');
+    const sep = inner.trim() === '' ? '' : ', ';
+    const neu = inner + sep + AUDIO_MIMES_SRC + ' /* R20: audio */';
+    valSrc = valSrc.replace(amMatch[0], amMatch[0].replace(amMatch[1], neu));
+    logk('ALLOWED_MIME += ' + AUDIO_MIMES_SRC);
+  } else logk('ALLOWED_MIME sudah berisi audio (lewati)');
+
+  // 6b. konstanta + validator ukuran audio (setelah baris MAX_VIDEO_BYTES)
+  if (!/MAX_AUDIO_BYTES/.test(valSrc)) {
+    const anchor = valSrc.match(/export const MAX_VIDEO_BYTES[^\n]*\n/);
+    if (!anchor) fail('Baris MAX_VIDEO_BYTES tidak bisa diancori untuk penyisipan konstanta audio.');
+    const ins = anchor[0] +
+      'export const MAX_AUDIO_BYTES = 50_000_000; ' + MARK + '\n' +
+      'export const isValidAudioSize = (n: unknown, ...extra: unknown[]): n is number =>\n' +
+      '  typeof n === \'number\' && Number.isInteger(n) && n > 0 && n <= MAX_AUDIO_BYTES;\n';
+    valSrc = valSrc.replace(anchor[0], ins);
+    logk('+MAX_AUDIO_BYTES (50 MB) + isValidAudioSize');
+  } else logk('MAX_AUDIO_BYTES sudah ada (lewati)');
+
+  // 6c. detectMime += tanda tangan audio (sisip sebelum return null pertama di dalam fungsi)
+  {
+    const dmStart2 = valSrc.search(/export\s+function\s+detectMime\b/);
+    const dmEnd2 = valSrc.indexOf('export', dmStart2 + 10);
+    const body = valSrc.slice(dmStart2, dmEnd2 < 0 ? undefined : dmEnd2);
+    if (!/audio\/wav/.test(body)) {
+      const rn = body.indexOf('return null');
+      if (rn < 0) fail('return null di detectMime tidak ditemukan saat penyisipan.');
+      const indent = (body.slice(0, rn).match(/\n([ \t]*)$/) || [])[1] || '  ';
+      const ins =
+        indent + '// R20: audio — RIFF/WAVE (wav), ID3 & frame-sync (mp3)\n' +
+        indent + 'if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&\n' +
+        indent + '    b[8] === 0x57 && b[9] === 0x41 && b[10] === 0x56 && b[11] === 0x45) return \'audio/wav\';\n' +
+        indent + 'if (b.length >= 3 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) return \'audio/mpeg\';\n' +
+        indent + 'if (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0) return \'audio/mpeg\';\n';
+      const newBody = body.slice(0, rn) + ins + body.slice(rn);
+      valSrc = valSrc.slice(0, dmStart2) + newBody + (dmEnd2 < 0 ? '' : valSrc.slice(dmEnd2));
+      logk('detectMime += wav (RIFF/WAVE) + mp3 (ID3 / frame-sync)');
+    } else logk('detectMime sudah tahu audio (lewati)');
+  }
+
+  // 6d. kind audio di validation (bila ada pola union / daftar kind) — idempoten
+  {
+    const before = valSrc;
+    if (!/'photo'\s*\|\s*'video'\s*\|\s*'audio'|'photo'\s*,\s*'video'\s*,\s*'audio'/.test(valSrc)) {
+      valSrc = valSrc.replace(/'photo'\s*\|\s*'video'(?!\s*\|)/g, "'photo' | 'video' | 'audio' /* R20 */");
+      valSrc = valSrc.replace(/\[\s*'photo'\s*,\s*'video'\s*\](?!\s*,)/g, "['photo', 'video', 'audio'] /* R20 */");
+      if (valSrc !== before) logk('tipe/daftar kind diperluas + audio');
+    } else logk('tipe/daftar kind sudah berisi audio (lewati)');
+    fs.writeFileSync(validationPath, valSrc, 'utf8');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 7) PATCH berkas rute unggah (idempoten)
+// ---------------------------------------------------------------------------
+log('[6] Patch ' + path.relative(ROOT, uploadPath) + '...');
+{
+  // 7a. impor isValidAudioSize dari validation
+  {
+    const im = upSrc.match(/import\s*\{([^}]*)\}\s*from\s+'([^']*validation)'/);
+    if (!im) fail('Impor validation di berkas rute unggah tidak ditemukan.');
+    if (!/isValidAudioSize/.test(im[1])) {
+      const names = im[1].replace(/\s+$/, '').split(',').map(s => s.trim()).filter(Boolean);
+      names.push('isValidAudioSize');
+      const neu = 'import { ' + names.join(', ') + " } from '" + im[2] + "'";
+      upSrc = upSrc.replace(im[0], neu);
+      logk('impor +isValidAudioSize');
+    } else logk('impor isValidAudioSize sudah ada (lewati)');
+  }
+
+  // 7b. pembantu kecocokan mime keluarga kontainer (webm/mp4 dipakai audio & video)
+  if (!/r20MimeOk/.test(upSrc)) {
+    const anchor = upSrc.match(/^(import[^\n]*\n)+/m);
+    const helper =
+      '// R20: audio — audio/webm & audio/mp4 hidup di kontainer yang sama dengan video\n' +
+      '// (magic bytes tidak bisa membedakan treknya), jadi deteksi kontainer diterima\n' +
+      '// untuk deklarasi audio; WAV/MP3 punya tanda tangan unik (deteksi persis).\n' +
+      'function r20MimeOk(detected: string | null, declared: string): boolean {\n' +
+      '  if (detected === declared) return true;\n' +
+      "  return (detected === 'video/webm' && declared === 'audio/webm')\n" +
+      "    || (detected === 'video/mp4' && declared === 'audio/mp4');\n" +
+      '}\n\n';
+    if (anchor) upSrc = upSrc.replace(anchor[0], anchor[0] + '\n' + helper);
+    else upSrc = helper + upSrc;
+    logk('+pembantu r20MimeOk (webm/mp4 keluarga kontainer)');
+  } else logk('r20MimeOk sudah ada (lewati)');
+
+  // 7c. relaksasi perbandingan magic bytes (baris dekat detectMime)
+  {
+    const lines = upSrc.split('\n');
+    const detIdx = lines.map((l, i) => (/\bdetectMime\s*\(/.test(l) ? i : -1)).filter(i => i >= 0);
+    let patched = false;
+    for (const i of detIdx) {
+      for (let j = i; j <= Math.min(i + 3, lines.length - 1); j++) {
+        if (/r20MimeOk/.test(lines[j])) { patched = true; break; }
+        const m = lines[j].match(/^(\s*.*?)(\w+)\s*!==\s*(\w+)\.mime\b(.*)$/);
+        if (m && !/r20MimeOk/.test(lines[j])) {
+          lines[j] = m[1] + '!r20MimeOk(' + m[2] + ', ' + m[3] + '.mime)' + m[4];
+          patched = true;
+          logk('baris ' + (j + 1) + ': pembandingan mime -> r20MimeOk');
+          break;
+        }
+        const m2 = lines[j].match(/^(\s*.*?)(\w+)\.mime\s*!==\s*(\w+)\b(.*)$/);
+        if (m2 && !/r20MimeOk/.test(lines[j])) {
+          lines[j] = m2[1] + '!r20MimeOk(' + m2[3] + ', ' + m2[2] + '.mime)' + m2[4];
+          patched = true;
+          logk('baris ' + (j + 1) + ': pembandingan mime (terbalik) -> r20MimeOk');
+          break;
+        }
+      }
+      if (patched) break;
+    }
+    if (!patched) {
+      fs.copyFileSync(valBak, validationPath);
+      fail('Perbandingan mime tidak berhasil dipatch (pola tak dikenali) -> validation.ts dipulihkan.');
+    }
+    upSrc = lines.join('\n');
+  }
+
+  // 7d. cek ukuran sadar-audio — dipatch sebagai PERNYATAAN if/else (bukan ternary)
+  // supaya penyempitan tipe (n is number) dari isValidSize/isValidAudioSize TETAP
+  // berlaku untuk kode setelahnya (pelajaran dari fixture: ternary kehilangan narrowing).
+  {
+    if (/isValidAudioSize\([^)]*\)\s*\)\s*throw/.test(upSrc)) {
+      logk('cek ukuran sudah sadar-audio (lewati)');
+    } else {
+      const m = upSrc.match(/if\s*\(\s*!isValidSize\(([^)]*)\)\s*\)\s*throw\s*([^;]+);/);
+      if (m) {
+        const args = m[1];
+        const thr = m[2];
+        const obj = (args.match(/^(\w+)\.size/) || [])[1];
+        if (!obj) {
+          logk('PERINGATAN: argumen isValidSize tidak berbentuk <obj>.size (' + args.trim() + ') — cek ukuran TIDAK dipatch. Audio > 25 MB mungkin ditolak.');
+        } else {
+          const neu =
+            "if (typeof " + obj + ".mime === 'string' && " + obj + ".mime.startsWith('audio/')) { if (!isValidAudioSize(" + args + ")) throw " + thr + "; } /* R20: audio */\n" +
+            "    else if (!isValidSize(" + args + ")) throw " + thr + ";";
+          upSrc = upSrc.replace(m[0], neu);
+          logk('cek ukuran: audio -> isValidAudioSize (maks 50 MB), lainnya seperti semula');
+        }
+      } else {
+        logk('PERINGATAN: pola if (!isValidSize(...)) throw tidak ditemukan — cek ukuran inline mungkin membatasi audio > 25 MB. Audio hasil rekaman/ekstrak R20 (< 20 MB) tetap aman.');
+      }
+    }
+  }
+
+  // 7e. kind audio di rute unggah (bila divalidasi di sini) — idempoten
+  {
+    if (/kind\s*!==\s*'audio'/.test(upSrc)) {
+      logk('validasi kind sudah berisi audio (lewati)');
+    } else {
+      const before = upSrc;
+      upSrc = upSrc.replace(/(\w+)\.kind\s*!==\s*'photo'\s*&&\s*\1\.kind\s*!==\s*'video'/g,
+        "$1.kind !== 'photo' && $1.kind !== 'video' && $1.kind !== 'audio' /* R20 */");
+      upSrc = upSrc.replace(/\[\s*'photo'\s*,\s*'video'\s*\]\s*\.includes/g,
+        "['photo', 'video', 'audio'].includes /* R20 */");
+      upSrc = upSrc.replace(/'photo'\s*\|\s*'video'(?!\s*\|)/g, "'photo' | 'video' | 'audio' /* R20 */");
+      if (upSrc !== before) logk('validasi kind diperluas + audio');
+      else if (kindCheckUp) logk('PERINGATAN: cek kind terdeteksi tapi pola tidak cocok — kemungkinan reserve kind audio akan 400. Kirim laporan bila rekaman gagal unggah.');
+      else logk('tidak ada validasi kind di rute unggah (kind bebas)');
+    }
+    fs.writeFileSync(uploadPath, upSrc, 'utf8');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 8) VERIFIKASI BACA-ULANG + UJI KERAS (tsc worker + build klien)
+// ---------------------------------------------------------------------------
+log('[7] Verifikasi baca-ulang...');
+const valCheck = fs.readFileSync(validationPath, 'utf8');
+const upCheck = fs.readFileSync(uploadPath, 'utf8');
+const checks = [
+  ['ALLOWED_MIME audio', /audio\/webm/.test(valCheck)],
+  ['MAX_AUDIO_BYTES', /MAX_AUDIO_BYTES\s*=\s*50_000_000/.test(valCheck)],
+  ['detectMime audio', /return 'audio\/wav'/.test(valCheck) && /return 'audio\/mpeg'/.test(valCheck)],
+  ['impor isValidAudioSize', /isValidAudioSize/.test(upCheck)],
+  ['r20MimeOk terpakai', /r20MimeOk\(/.test(upCheck)],
+];
+let allOk = true;
+for (const [n, ok] of checks) { logk((ok ? 'OK   ' : 'GAGAL ') + n); if (!ok) allOk = false; }
+if (!allOk) {
+  fs.copyFileSync(valBak, validationPath);
+  fs.copyFileSync(upBak, uploadPath);
+  fail('Verifikasi baca-ulang gagal -> kedua berkas dipulihkan ke asli.');
+}
+
+log('[8] Uji keras (tsc worker' + (SKIP_BUILD ? '' : ' + build klien') + ')...');
+let postOk = true;
+if (workerTsconfig) postOk = tryRun('npx tsc --noEmit -p "' + path.relative(ROOT, workerTsconfig) + '"', { cwd: ROOT }) && postOk;
+else logk('(tsconfig worker tidak ditemukan — tsc worker dilewati)');
+if (!SKIP_BUILD) postOk = tryRun('npm run build', { cwd: ROOT, timeout: 600000 }) && postOk;
+else logk('R20_SKIP_BUILD=1 -> build klien dilewati');
+if (!postOk) {
+  fs.copyFileSync(valBak, validationPath);
+  fs.copyFileSync(upBak, uploadPath);
+  line();
+  log('Uji setelah patch GAGAL -> kedua berkas dipulihkan ke asli (tidak ada yang berubah).');
+  log('Kirim scripts/r20/r20-report.txt + pesan errornya.');
+  finish(2);
+}
+logk('semua uji lolos');
+
+// ---------------------------------------------------------------------------
+// 9) DEPLOY + UJI ASAP
+// ---------------------------------------------------------------------------
+function wrangler(args) {
+  if (TOKEN) run('npx wrangler ' + args, { cwd: tomlDir, env: { CLOUDFLARE_API_TOKEN: TOKEN } });
+  else run('npx wrangler ' + args, { cwd: tomlDir });
+}
+if (!SKIP_REMOTE) {
+  log('[9] Deploy worker...');
+  try { wrangler('deploy'); }
+  catch (e) {
+    fs.copyFileSync(valBak, validationPath);
+    fs.copyFileSync(upBak, uploadPath);
+    log('Deploy GAGAL: ' + (e && e.message));
+    log('Kedua berkas dipulihkan ke asli. Worker lama masih aktif.');
+    finish(4);
+  }
+  log('[10] Uji asap...');
+  const smoke = async (name, url, check) => {
+    try {
+      const r = await fetch(url, { redirect: 'manual' });
+      const body = r.status === 401 || r.status === 404 || r.status === 405 ? '' : await r.text();
+      const ok = check(r.status, body);
+      logk((ok ? 'OK   ' : 'GAGAL ') + name + ' -> ' + r.status);
+      return ok;
+    } catch (e) {
+      logk('GAGAL ' + name + ' -> ' + (e && e.message));
+      return false;
+    }
+  };
+  const ok1 = await smoke('aplikasi utama hidup', BASE + '/', (st) => st === 200);
+  const ok2 = await smoke('R17 share ping tetap 200', BASE + '/api/share/ping', (st, b) => st === 200 && /r17/i.test(b));
+  let ok3 = true;
+  try {
+    const r = await fetch(BASE + '/api/uploads/reserve', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    ok3 = r.status === 401;
+    logk((ok3 ? 'OK   ' : 'GAGAL ') + 'endpoint unggah menjawab (tanpa login -> 401) -> ' + r.status);
+  } catch (e) { ok3 = false; logk('GAGAL endpoint unggah -> ' + e.message); }
+  if (!(ok1 && ok2 && ok3)) {
+    line();
+    log('Ada uji asap yang gagal — lihat r20-report.txt. Rollback tersedia di bawah.');
+  }
+} else {
+  log('[9-10] R20_SKIP_REMOTE=1 -> deploy & uji asap dilewati.');
+}
+
+// ---------------------------------------------------------------------------
+// 10) RINGKASAN + ROLLBACK
+// ---------------------------------------------------------------------------
+line();
+log('SELESAI. Worker kini menerima media audio (webm/mp4/wav/mpeg, maks 50 MB).');
+log('  Foto & video: perilaku TIDAK berubah sama sekali (patch hanya additif).');
+log('  Lanjutkan blok klien R20 (audiostudio, AudioRecorder, galeri, dst.).');
+line();
+log('ROLLBACK (jalankan bila ingin membatalkan patch worker R20):');
+for (const c of [
+  'cp ' + valBak + ' ' + validationPath,
+  'cp ' + upBak + ' ' + uploadPath,
+  'cd ' + ROOT + ' && npm run build',
+  'cd ' + tomlDir + ' && npx wrangler deploy',
+]) log('  ' + c);
+line();
+log('CATATAN JUJUR:');
+log('  - Audio > 25 MB bisa ditolak bila cek ukuran lama tidak berhasil dipatch');
+log('    (lihat [6] atas). Rekaman (maks 10 mnt, ±9 MB) dan ekstrak WAV (maks');
+log('    5 mnt, ±19 MB) selalu aman.');
+log('  - Album berbagi (R17) tetap hanya menampilkan foto/video — audio tidak');
+log('    bisa dimasukkan ke album (sisi klien sudah menyaringnya).');
+finish(0);
