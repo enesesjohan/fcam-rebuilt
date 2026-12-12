@@ -1,0 +1,93 @@
+========================================================================
+R20 - SUARA & AUDIO - BLOK 6 KLIEN (2026-10-19T09:21:46Z)
+Akar proyek : /opt/fcam-rebuilt
+========================================================================
+
+[0] Tata letak proyek...
+  tata letak OK (src/ shared/ worker/ ada)
+
+[1] Gerbang 1 — BLOK 4+5a+5b terpasang (10 berkas klien harus persis R20):
+  R20-OK   shared/filename.ts
+  R20-OK   src/lib/types.ts
+  R20-OK   src/lib/settings.ts
+  R20-OK   src/lib/api.ts
+  R20-OK   src/lib/albums.ts
+  R20-OK   src/lib/audiostudio.ts
+  R20-OK   src/components/AudioRecorder.tsx
+  R20-OK   src/lib/photos.ts
+  R20-OK   src/screens/ReviewScreen.tsx
+  R20-OK   src/screens/GalleryScreen.tsx
+
+[2] Gerbang 2 — prasyarat CSS + build:
+  ok      src/styles/app.css (37539 byte)
+  ok      package.json : script "build" ADA
+  ok      package.json : script "deploy" ADA -> deploy memakai: npm run deploy
+  ok      npm siap (10.9.9)  |  node: v22.23.3
+
+[3] Status blok CSS R20 di src/styles/app.css (idempoten):
+  AKAN-DITAMBAH belum memuat "R20: Suara & audio" — blok 1456 byte akan ditambahkan
+
+Semua gerbang lolos (G1=OK G2=OK). Lanjut...
+
+[4] Penambahan blok CSS (cadangan .r20klien dipertahankan yang pertama):
+- src/styles/app.css : menambahkan blok R20...
+  cadangan : src/styles/app.css.r20klien
+  verifikasi byte : OK (ukuran +1456 byte, hash blok & dasar cocok)
+
+[5] Build klien (npm run build)...
+  build OK (log lengkap: scripts/r20/r20-blok6-build.log)
+  --- ekor scripts/r20/r20-blok6-build.log ---
+  dist/assets/admin-CHTloTqK.css    0.56 kB │ gzip:  0.32 kB
+  dist/assets/app-PuWU6Ghv.css     31.60 kB │ gzip:  7.01 kB
+  dist/assets/admin-BMzfa7Ih.js    17.19 kB │ gzip:  5.42 kB
+  dist/assets/app-D6sFsFwu.js     149.23 kB │ gzip: 48.64 kB
+  dist/assets/main-Dd2bS4aP.js    228.69 kB │ gzip: 69.18 kB
+  ✓ built in 14.64s
+
+[6] Deploy (npm run deploy)...
+  deploy OK (log lengkap: scripts/r20/r20-blok6-deploy.log)
+  --- ekor scripts/r20/r20-blok6-deploy.log ---
+  env.PHOTOS (sekolah-lens-v2-photos)      R2 Bucket        
+  env.ASSETS                               Assets           
+  
+  Uploaded sekolah-lens-v2 (6.36 sec)
+  Deployed sekolah-lens-v2 triggers (1.53 sec)
+    https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+    schedule: 43 20 * * *
+  Current Version ID: f79c301a-3276-4732-950f-3c6d08a4900a
+
+[7] Uji asap:
+  URL : https://focas.alfurqon.or.id
+  OK   aplikasi utama hidup -> 200
+  OK   share ping R17 tetap 200 (r17) -> 200
+  GAGAL endpoint unggah -> 403 (harap 401)
+  catatan : URL bisa diganti bila salah -> R20_BASE=https://... bash f.sh
+
+[8] Verifikasi akhir (R20 klien lengkap):
+  OK   shared/filename.ts
+  OK   src/lib/types.ts
+  OK   src/lib/settings.ts
+  OK   src/lib/api.ts
+  OK   src/lib/albums.ts
+  OK   src/lib/audiostudio.ts
+  OK   src/components/AudioRecorder.tsx
+  OK   src/lib/photos.ts
+  OK   src/screens/ReviewScreen.tsx
+  OK   src/screens/GalleryScreen.tsx
+  OK   src/styles/app.css (blok R20 1456 byte di akhir, hash cocok)
+
+========================================================================
+VERDICT: SUKSES (DENGAN CATATAN) — deploy OK, tetapi ada uji asap yang gagal (lihat [7]); blok CSS: 1 ditambah, 0 dilewati.
+
+R20 (SUARA & AUDIO) TUNTAS: 10 berkas klien + blok CSS + migrasi D1 + worker.
+
+LANGKAH BERIKUTNYA:
+  1) Kirim isi laporan ini : cat scripts/r20/r20-blok6-report.txt
+  2) Uji manual di browser (fitur suara R20):
+     - ikon mic di bilah galeri -> modal perekam audio (timer + tombol)
+     - rekam -> beri nama -> kartu audio + tanda nada muncul di kisi
+     - buka kartu audio -> Detail: pemutar audio + tombol unduh offline
+     - Impor di galeri menerima berkas audio (wav/mp3/m4a/webm/ogg)
+     - label jenis berkas "Audio" pada bilah info
+  3) Setelah semua OK -> diskusi fitur berikutnya (R21).
+========================================================================

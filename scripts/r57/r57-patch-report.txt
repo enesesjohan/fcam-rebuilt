@@ -1,0 +1,99 @@
+== R57 PATCHER — UI ringkas masukan staf + meter puncak + gelombang timeline ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 9 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 37 berkas ==
+[OK] GUARD lolos (37 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/waveform.ts -> BASIS R56 (19c68f1c9eb2b371) -> backup .r57 lalu timpa
+  tests/waveform.test.ts -> BASIS R56 (5aecff333376a338) -> backup .r57 lalu timpa
+  src/lib/videoeditor.ts -> BASIS R56 (f76545fd6bba3032) -> backup .r57 lalu timpa
+  src/components/PhotoEditor.tsx -> BASIS R56 (ff7125179347ae3e) -> backup .r57 lalu timpa
+  src/components/VideoEditor.tsx -> BASIS R56 (f6d15182b1ea3e7e) -> backup .r57 lalu timpa
+  src/screens/CameraScreen.tsx -> BASIS R56 (36186950916ca347) -> backup .r57 lalu timpa
+  src/screens/GalleryScreen.tsx -> BASIS R56 (855e3f498ced8158) -> backup .r57 lalu timpa
+  src/styles/app.css -> BASIS R56 (617de936001cfed1) -> backup .r57 lalu timpa
+  src/lib/settings.ts -> BASIS R56 (e59226353bad85b7) -> backup .r57 lalu timpa
+
+Jeda 3 detik (R57_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] src/lib/waveform.ts -> .r57 (keep-first)
+  [PASANG] src/lib/waveform.ts (12818B, sha16 3e243d348b88ff97) — MODIF — WaveMeter jadi gelombang TIMELINE kanan-kiri (riwayat bergulir, naik-turun ikut desibel) + kelas PeakMeter (meter puncak L/R hijau-kuning-merah + peak-hold + label MONO/L/R)
+  [BACKUP] tests/waveform.test.ts -> .r57 (keep-first)
+  [PASANG] tests/waveform.test.ts (3649B, sha16 be20d5cf19d3d8e4) — MODIF — 14 uji helper murni R57 (timeDomainLevel/peakLevel/pushLevel/segColor)
+  [BACKUP] src/lib/videoeditor.ts -> .r57 (keep-first)
+  [PASANG] src/lib/videoeditor.ts (27715B, sha16 d6365ad4dd5337e1) — MODIF — +h264EncodeSupported(): probe VideoEncoder.isConfigSupported (cache per sesi) — menu Sunting video disembunyikan di perangkat tanpa kemampuan H.264, tanpa pesan error
+  [BACKUP] src/components/PhotoEditor.tsx -> .r57 (keep-first)
+  [PASANG] src/components/PhotoEditor.tsx (15900B, sha16 d64d9e05e0e4f070) — MODIF — baris simpan IKON-SAJA: tombol utama berikon Save (permintaan staf), lihat-asli (Eye), setel ulang (Undo2); title + aria lengkap
+  [BACKUP] src/components/VideoEditor.tsx -> .r57 (keep-first)
+  [PASANG] src/components/VideoEditor.tsx (17242B, sha16 4bbd3bb286e29be1) — MODIF — baris simpan IKON-SAJA (Save/Eye/Undo2) — selaras dengan editor foto
+  [BACKUP] src/screens/CameraScreen.tsx -> .r57 (keep-first)
+  [PASANG] src/screens/CameraScreen.tsx (55032B, sha16 e3c902af24f36545) — MODIF — rekam video: pil wave form (menutupi tombol Frame) diganti METER PUNCAK semi-transparan pojok kiri bawah — hijau-kuning-merah + peak-hold + label MONO atau L/R
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r57 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (169837B, sha16 71a751471e0f3478) — MODIF — kartu folder mendatar (nama+jumlah item di kanan ikon, elipsis); tombol folder ikon-saja; modal Detail: nama file paling atas + tombol (i); editor+unduh 2 kolom; alat video strip ikon akordeon; panah + usap antar item; gerbang H.264
+  [BACKUP] src/styles/app.css -> .r57 (keep-first)
+  [PASANG] src/styles/app.css (70188B, sha16 7db0e1f04a2b315c) — MODIF — fcard mendatar + .ftxt + elipsis; .dhead/.dfname/.dnav/.dmedia/.dtwo/.dtools/.dinfo; .peakmet; daftar folder digulir sendiri di layar <=560px
+  [BACKUP] src/lib/settings.ts -> .r57 (keep-first)
+  [PASANG] src/lib/settings.ts (11827B, sha16 91a16e9b2ef98ac2) — MODIF — APP_VERSION 2.54 -> 2.55
+
+== LANGKAH 4: vitest (150 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (150 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R57) ==
+[OK] bundel pasca-build byte-identik dgn referensi R57 — deterministik terbukti.
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-BFfebciI.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.55
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R57 ==
+Terpasang : 9 file
+Skip      : 0 file (sudah versi R57)
+STATUS: SUKSES — R57 klien terpasang & terdeploy.
+
+Uji manual R57 (HP + laptop):
+  1. FOLDER: kartu folder kini MENDATAR — nama + jumlah item di kanan
+     ikon; nama panjang jadi elipsis (….); layar kecil (<=560px): daftar
+     folder bisa digulir sendiri. Tombol Folder baru/Bagikan/Ubah/Hapus
+     jadi IKON (tahan lama utk keterangan).
+  2. DETAIL FOTO: nama file paling ATAS + tombol (i) utk rincian;
+     tombol Editor + Unduh berdampingan 2 KOLOM.
+  3. DETAIL VIDEO: alat (tag/potong/sunting/suara/bersihkan) jadi STRIP
+     IKON di bawah pemutar — ketuk satu utk membuka panelnya (akordeon).
+  4. NAVIGASI: panah ‹ › di kepala + USAP kiri/kanan pada foto/video utk
+     pindah item; di laptop tombol panah papan tombol juga bisa.
+  5. REKAM VIDEO: meter puncak hijau-kuning-merah semi-transparan di
+     POJOK KIRI BAWAH (tidak lagi menutupi tombol Frame); label MONO
+     atau L R mengikuti mikrofon.
+  6. REKAM SUARA (ikon mic di kamera): gelombang BERGULIR kanan->kiri
+     ala perekam suara — naik-turun mengikuti suara.
+  7. SUNTING VIDEO: di perangkat TANPA kemampuan H.264 (mis. iPhone),
+     menu Sunting video TIDAK MUNCUL sama sekali (tanpa pesan error);
+     Potong video tetap tersedia.
+  8. SUNTING FOTO/VIDEO: baris simpan kini 3 IKON (Save / mata / ulang).
+  9. Regresi: Mode Remote + Ruang Kendali + mic-matikan-kamera (R54-R56).
+
+Selesai: 2026-10-28T23:19:56.901Z (exit 0)

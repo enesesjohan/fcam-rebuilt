@@ -1,0 +1,89 @@
+== R59 PATCHER — batch 4 staf: Quick Look + catatan folder ==
+Root: /opt/fcam-rebuilt (deteksi ROBUST via lokasi skrip (/opt/fcam-rebuilt/scripts/r59))
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 12 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 41 berkas ==
+[OK] GUARD lolos (41 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/quicklook.ts -> R59 TERPASANG -> skip (idempoten)
+  src/lib/folders.ts -> R59 TERPASANG -> skip (idempoten)
+  src/lib/types.ts -> R59 TERPASANG -> skip (idempoten)
+  src/lib/api.ts -> R59 TERPASANG -> skip (idempoten)
+  src/lib/settings.ts -> R59 TERPASANG -> skip (idempoten)
+  src/screens/GalleryScreen.tsx -> R59 TERPASANG -> skip (idempoten)
+  src/styles/app.css -> R59 TERPASANG -> skip (idempoten)
+  src/admin/AdminApp.tsx -> R59 TERPASANG -> skip (idempoten)
+  tests/quicklook.test.ts -> R59 TERPASANG -> skip (idempoten)
+  tests/foldernote.test.ts -> R59 TERPASANG -> skip (idempoten)
+  worker/src/folders.ts -> R59 TERPASANG -> skip (idempoten)
+  worker/migrations/0017_folder_notes.sql -> R59 TERPASANG -> skip (idempoten)
+
+== LANGKAH 3: pasang ==
+
+== LANGKAH 4: vitest (182 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (182 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R59) ==
+[OK] bundel pasca-build byte-identik dgn referensi R59 — deterministik terbukti.
+
+== LANGKAH 6: migrasi D1 (0017 catatan folder — SEBELUM deploy) ==
+$ npx wrangler d1 migrations apply sekolah-lens-v2 --remote
+[OK] LANGKAH 6: migrasi D1 (0017 catatan folder — SEBELUM deploy) sukses
+
+== LANGKAH 7: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 7: deploy (wrangler deploy) sukses
+
+== LANGKAH 8: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-BA25eSKF.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.57
+  [OK] GET /api/system/status (status 200)
+  [OK] GET /api/folders tanpa sesi (401) — rute folder R22+R59 (status 401)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 9 titik lolos
+
+== RINGKASAN R59 ==
+Terpasang : 0 file
+Skip      : 12 file (sudah versi R59)
+Migrasi   : 0017_folder_notes.sql (kolom folders.note) — diterapkan SEBELUM deploy
+STATUS: SUKSES — R59 klien + catatan folder terpasang & terdeploy.
+
+Uji manual R59 (HP + laptop):
+  1. QUICK LOOK: di kisi galeri (tampilan kisi), TAHAN jari di kartu
+     FOTO ±0,4 dtk -> pratinjau besar muncul (nama anak + tanggal +
+     petunjuk). LEPAS jari -> pratinjau tutup, TANPA membuka Detail.
+  2. MENU via tahan: TAHAN TERUS sampai ±1 dtk -> menu konteks muncul
+     (Buka/Bagikan/Salin/Pindah/Hapus dkk) — kini JUGA bisa di iPhone
+     (dulu hanya klik kanan PC / tekan-lama Android).
+  3. BATASAN wajar: tahan di VIDEO/AUDIO tidak membuka pratinjau (hanya
+     foto); ketukan cepat tetap membuka Detail seperti biasa; klik kanan
+     PC tetap buka menu; mode pilih-banyak & mode seret tidak berubah.
+  4. CATATAN FOLDER: mode Folder -> masuk sebuah folder -> ikon
+     sticky-note di bar alat -> tulis catatan (mis. "kelas 6A pakai
+     seragam pramuka — foto formal dulu") -> Simpan -> strip catatan
+     muncul di bawah remah folder. Ketuk strip utk menyunting; tombol
+     Hapus utk membersihkan. Kartu/baris folder bersi catatan memakai
+     penanda kecil sticky-note.
+  5. SYNC: catatan tersimpan di server — buka galeri di perangkat lain
+     (laptop/HP kedua) -> catatan sama muncul (muat ulang halaman bila
+     perlu). Log aktivitas lembaga (admin) mencatat "Ubah catatan folder".
+  6. Regresi: buat/ubah nama/hapus folder, pindah foto (pilih + Folder...),
+     seret-tarik ke folder, bagikan folder, R58 (lencana WebM + Konversi
+     MP4), Detail foto/video, Ruang Kendali + Mode Remote.
+
+Selesai: 2026-10-29T01:46:37.121Z (exit 0)

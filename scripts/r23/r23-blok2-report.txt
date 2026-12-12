@@ -1,0 +1,51 @@
+== R23 BLOK 2: cek kondisi 5 berkas klien ==
+api.ts            : basis
+copyclip.ts (baru): hilang
+settings.ts       : basis
+GalleryScreen.tsx : basis
+app.css           : basis
+kondisi berkas OK (basis/sudah/hilang)
+== gerbang worker: jangkauan + R22 (folder) + R23 (salin) ==
+worker terjangkau (r17.x)
+GET /api/folders -> 401 OK (worker R22 aktif, terlindungi)
+POST /api/photos/copy -> 403 OK (worker R23 aktif, terlindungi)
+== unduh payload (5 berkas klien R23 terkompres) ==
+coba mirror: https://paste.rs/x3OVd
+unduh OK dari: https://paste.rs/x3OVd
+== gerbang sha payload ==
+sha payload: 160236beb485790cd5afa910af46e5de6b327ce4916ff5e8bf466d10541ce66f
+sha payload OK
+== ekstrak + gerbang isi ==
+payload src/lib/api.ts: sha OK
+payload src/lib/copyclip.ts: sha OK
+payload src/lib/settings.ts: sha OK
+payload src/screens/GalleryScreen.tsx: sha OK
+payload src/styles/app.css: sha OK
+== pasang 5 berkas (idempoten, cadangan .r23k) ==
+cadangan R22: src/lib/api.ts.r23k
+pasang: src/lib/api.ts OK
+pasang baru: src/lib/copyclip.ts OK (tanpa cadangan - berkas baru)
+cadangan R22: src/lib/settings.ts.r23k
+pasang: src/lib/settings.ts OK
+cadangan R22: src/screens/GalleryScreen.tsx.r23k
+pasang: src/screens/GalleryScreen.tsx OK
+cadangan R22: src/styles/app.css.r23k
+pasang: src/styles/app.css OK
+berubah run ini: 5 berkas
+== build (npm run build) ==
+npm run build OK (log r23k-build.log)
+== deploy (npx wrangler deploy) ==
+npx wrangler deploy OK (log r23k-deploy.log)
+== uji asap ==
+GET / -> 200 OK
+ping -> OK ({"ok":true,"r17":"r17.3"})
+POST reserve -> 403 OK (terlindungi)
+GET /api/folders -> 401 OK (terlindungi)
+POST /api/photos/copy -> 403 OK (rute salin hidup + terlindungi)
+VERDICT BLOK 2: SELESAI - klien R23 (salin/tempel + tarik-lepas) terpasang dan terdeploy.
+Uji di HP (tutup-total app dulu utk cache PWA):
+ - salin/tempel: pilih foto -> Salin -> Batal -> buka folder tujuan -> Tempel;
+ - tarik-lepas: mode Folder -> tahan foto +-1/3 dtk -> seret ke kartu folder / remah jalur;
+ - versi app kini 2.21 (Pengaturan -> Informasi sistem).
+Kirim ke saya isi r23-blok2-report.txt.
+AKHIR BLOK-R23-2 - blok utuh sampai baris terakhir

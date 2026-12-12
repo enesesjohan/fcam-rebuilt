@@ -1,0 +1,171 @@
+== R32 v2b: label pintar E5 - saran label otomatis dari teks foto (murni klien) ==
+== gerbang dasar: ping r17.x + R22 + R23 ==
+worker hidup OK ({"ok":true,"r17":"r17.3"})
+dasar R22 OK (rute folder hidup + terlindungi, kode 401)
+dasar R23 OK (rute salin hidup + terlindungi, kode 403)
+
+== unduh payload R32 v2b (tar.gz 69114 byte; sha 183f29d50307e794...) ==
+mirror: https://paste.rs/M8rmF
+  OK (69114 byte, sha cocok)
+
+== gerbang aset online R24-R28: ekspektasi diekstrak dari tabel patcher ==
+tabel patcher terparse: 27 GUARD + 11 aset + 4 inline (R24-R28)
+    tesseract.esm.min.js OK (penuh 63220 byte, sha 64871d76)
+    tesseract-worker.js OK (penuh 111307 byte, sha 576b7df7)
+    tesseract-core-simd-lstm.wasm.js OK (penuh 3899472 byte, sha c58b46a4)
+    ind.traineddata.gz OK (penuh 1194182 byte, sha a8896d2f)
+    transformers.min.js OK (penuh 586230 byte, sha 8d6716d9)
+    e5/config.json OK (penuh 658 byte, sha cb994552)
+    e5/tokenizer_config.json OK (penuh 443 byte, sha a1d6bc87)
+    e5/tokenizer.json OK (penuh 17082730 byte, sha 0b44a9d7)
+    e5/onnx/model_quantized.onnx OK (Range 1 MB, total 118308185, prefix 6b8f1e5c)
+    ort-wasm-simd-threaded.asyncify.mjs OK (penuh 53057 byte, sha 3d1c8599)
+    ort-wasm-simd-threaded.asyncify.wasm OK (Range 1 MB, total 26781914, prefix d94a2893)
+    modnet-fp16.onnx OK (Range 1 MB, total 12984781, prefix 7c75a1c9)
+    ort.min.mjs OK (penuh 367950 byte, sha 0ca19c22)
+    dfn3-bg.wasm OK (Range 1 MB, total 16418651, prefix cfd8b213)
+    dfn3-model.tar.gz OK (penuh 7983136 byte, sha c94d91f7)
+dasar R24 OK (model AI: modnet Range 1 MB + ort.min.mjs penuh)
+dasar R25 OK (peredam derau: dfn3-bg Range 1 MB + model penuh)
+dasar R26 OK (4 aset tesseract penuh: esm, worker, core 3,9 MB, ind 1,2 MB)
+dasar R27 OK (transformers + 4 aset E5: 3 kecil penuh + tokenizer 17 MB + onnx Range)
+dasar R28 OK (asyncify.mjs penuh + asyncify.wasm Range 1 MB)
+GERBANG ASET ONLINE LOLOS (15 titik; ekspektasi dari tabel patcher payload)
+
+== gerbang lokal: 27 berkas GUARD (nilai dari H-table patcher) ==
+GUARD worker/src/index.ts OK (d9075cbd, pasca-R24-B1)
+GUARD worker/src/photocopy.ts OK (13141a06, R23)
+GUARD worker/src/models.ts OK (7dd1d67d, pasca-R28)
+GUARD src/main.tsx OK (349b1e0a, pra-R32)
+GUARD src/App.tsx OK (f4f87040, pasca-R29)
+GUARD src/components/Sidebar.tsx OK (93dc64c0, pasca-R29)
+GUARD src/components/BottomNav.tsx OK (ffb390f8, pasca-R29 (BARU R29))
+GUARD src/components/Dialog.tsx OK (2ef0c818, pasca-R29 (BARU R29))
+GUARD src/lib/pwa.ts OK (b8dcc536, pasca-R29 (BARU R29))
+GUARD src/screens/CameraScreen.tsx OK (72db4c44, pasca-R29)
+GUARD src/screens/ListsScreen.tsx OK (e393a11c, pasca-R29)
+GUARD src/screens/ReviewScreen.tsx OK (2ab5c5d0, pasca-R29)
+GUARD src/screens/SettingsScreen.tsx OK (f5166959, pasca-R29)
+GUARD src/lib/api.ts OK (83f38004, pasca-R23)
+GUARD src/lib/copyclip.ts OK (cafa7830, pasca-R23)
+GUARD src/lib/audiostudio.ts OK (bda8c6d1, R20-R22)
+GUARD src/lib/types.ts OK (7a29692e, R22)
+GUARD src/lib/cutout.ts OK (a58becbb, pasca-R24-B2)
+GUARD src/lib/denoise.ts OK (d3e236a9, pasca-R25)
+GUARD src/lib/ocr.ts OK (d84ef61b, R26 (mesin OCR - tak disentuh R32))
+GUARD src/lib/db.ts OK (84172009, basis IDB utama v3 - tak disentuh R32)
+GUARD src/lib/blobstore.ts OK (fda33d09, pra-R32)
+GUARD src/lib/sync.ts OK (50ea9677, pra-R32)
+GUARD src/lib/photos.ts OK (9f9326b0, pra-R32)
+GUARD src/lib/search.ts OK (abb40ea5, pasca-R30 (korpus OCR))
+GUARD src/lib/ocrcorpus.ts OK (3287ccb9, R30 (korpus OCR - tak disentuh R32))
+GUARD src/lib/phash.ts OK (5a47ea59, R31 (indeks pHash - tak disentuh R32))
+GUARD LOLOS (27 berkas basis v2.29 pasca-R31 utuh)
+
+== jalankan patcher r32_patch.mjs (heap node diikat 1024 MB + verifikasi penuh + backup + rollback) ==
+========================================================================
+R32 PATCHER - Label Pintar E5 (saran label otomatis dari teks foto, target v2.30)
+========================================================================
+Gerbang side file LOLOS (5 berkas payload utuh, sha OK)
+========================================================================
+[1] GERBANG PRA-STATE
+  GUARD worker/src/index.ts        OK (d9075cbd, pasca-R24-B1)
+  GUARD worker/src/photocopy.ts    OK (13141a06, R23)
+  GUARD worker/src/models.ts       OK (7dd1d67d, pasca-R28)
+  GUARD src/main.tsx               OK (349b1e0a, pra-R32)
+  GUARD src/App.tsx                OK (f4f87040, pasca-R29)
+  GUARD src/components/Sidebar.tsx OK (93dc64c0, pasca-R29)
+  GUARD src/components/BottomNav.tsx OK (ffb390f8, pasca-R29 (BARU R29))
+  GUARD src/components/Dialog.tsx  OK (2ef0c818, pasca-R29 (BARU R29))
+  GUARD src/lib/pwa.ts             OK (b8dcc536, pasca-R29 (BARU R29))
+  GUARD src/screens/CameraScreen.tsx OK (72db4c44, pasca-R29)
+  GUARD src/screens/ListsScreen.tsx OK (e393a11c, pasca-R29)
+  GUARD src/screens/ReviewScreen.tsx OK (2ab5c5d0, pasca-R29)
+  GUARD src/screens/SettingsScreen.tsx OK (f5166959, pasca-R29)
+  GUARD src/lib/api.ts             OK (83f38004, pasca-R23)
+  GUARD src/lib/copyclip.ts        OK (cafa7830, pasca-R23)
+  GUARD src/lib/audiostudio.ts     OK (bda8c6d1, R20-R22)
+  GUARD src/lib/types.ts           OK (7a29692e, R22)
+  GUARD src/lib/cutout.ts          OK (a58becbb, pasca-R24-B2)
+  GUARD src/lib/denoise.ts         OK (d3e236a9, pasca-R25)
+  GUARD src/lib/ocr.ts             OK (d84ef61b, R26 (mesin OCR - tak disentuh R32))
+  GUARD src/lib/db.ts              OK (84172009, basis IDB utama v3 - tak disentuh R32)
+  GUARD src/lib/blobstore.ts       OK (fda33d09, pra-R32)
+  GUARD src/lib/sync.ts            OK (50ea9677, pra-R32)
+  GUARD src/lib/photos.ts          OK (9f9326b0, pra-R32)
+  GUARD src/lib/search.ts          OK (abb40ea5, pasca-R30 (korpus OCR))
+  GUARD src/lib/ocrcorpus.ts       OK (3287ccb9, R30 (korpus OCR - tak disentuh R32))
+  GUARD src/lib/phash.ts           OK (5a47ea59, R31 (indeks pHash - tak disentuh R32))
+  src/lib/slabels.ts            : hilang
+  src/lib/semantic.ts           : basis
+  src/screens/GalleryScreen.tsx : basis
+  src/lib/settings.ts           : basis
+  src/styles/app.css            : basis
+Pra-state LOLOS
+========================================================================
+[2] PASANG 5 BERKAS (R32 murni klien - worker & D1 tidak disentuh)
+  src/lib/slabels.ts (BARU) -> R32 (berkas baru)
+  src/lib/semantic.ts -> R32 (cadangan .r32)
+  src/screens/GalleryScreen.tsx -> R32 (cadangan .r32)
+  src/lib/settings.ts -> R32 (cadangan .r32)
+  src/styles/app.css -> R32 (cadangan .r32)
+  src/lib/slabels.ts (BARU) terpasang: hash OK (7aad87c7)
+  src/lib/semantic.ts terpasang: hash OK (23f1d29f)
+  src/screens/GalleryScreen.tsx terpasang: hash OK (a7ac68a9)
+  src/lib/settings.ts terpasang: hash OK (9add2801)
+  src/styles/app.css terpasang: hash OK (aaa42701)
+========================================================================
+[3] BUILD
+  npm run build OK (log r32-build.log)
+========================================================================
+[4] DEPLOY
+  npx wrangler deploy OK (log r32-deploy.log)
+========================================================================
+[5] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                            -> 200  OK
+  GET  / memuat bundel /assets/     -> OK (bundel baru terpasang)
+  GET  /sw.js                       -> 200  OK (service worker)
+  GET  /api/share/ping              -> OK (r17.3)
+  POST /api/uploads/reserve         -> 403  OK (terlindungi)
+  GET  /api/folders                 -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy             -> 403  OK (regresi R23 aman)
+  GET  modnet-fp16 Range 1 MB       -> OK (regresi R24 aman, prefix 7c75a1c9)
+  GET  /api/models/ort.min.mjs      -> OK (367950 byte, MIME js, regresi R24 aman)
+  GET  /api/models/dfn3-bg.wasm R1MB-> OK (prefix sha cfd8b213, MIME wasm, regresi R25 aman)
+  GET  /api/models/dfn3-model...    -> OK (penuh 7983136 byte, regresi R25 aman)
+  GET  /api/models/tesseract.esm.min.js ........ -> OK (penuh 63220 byte, sha 64871d76, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/tesseract-worker.js ......... -> OK (penuh 111307 byte, sha 576b7df7, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/tesseract-core-simd-lstm.wasm.js  -> OK (penuh 3899472 byte, sha c58b46a4, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/ind.traineddata.gz .......... -> OK (penuh 1194182 byte, sha a8896d2f, MIME application/gzip, regresi R26 aman)
+  GET  /api/models/transformers.min.js ......... -> OK (penuh 586230 byte, sha 8d6716d9, MIME text/javascript, regresi R27 aman)
+  GET  /api/models/e5/config.json .............. -> OK (penuh 658 byte, sha cb994552, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/tokenizer_config.json .... -> OK (penuh 443 byte, sha a1d6bc87, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/tokenizer.json ........... -> OK (penuh 17082730 byte, sha 0b44a9d7, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/onnx/model_quantized.onnx  -> OK (Range 1 MB, prefix 6b8f1e5c, total 118308185, MIME application/octet-stream, regresi R27 aman)
+  GET  /api/models/ort-wasm-simd-threaded.asyncify.mjs  -> OK (penuh 53057 byte, sha 3d1c8599, MIME text/javascript, R28 aman)
+  GET  /api/models/ort-wasm-simd-threaded.asyncify.wasm  -> OK (Range 1 MB, prefix d94a2893, total 26781914, MIME application/wasm, R28 aman)
+  GET  /api/models/e5 (datar)       -> 404  OK (bukan nama datar)
+  GET  /api/models/e5/bukan-list.js -> 404  OK (daftar putih e5)
+  GET  /api/models/tidak-ada.onnx   -> 404  OK (daftar putih)
+========================================================================
+[6] VERDICT
+  hash src/lib/slabels.ts            : 7aad87c7dd03c960
+  hash src/lib/semantic.ts           : 23f1d29f8a74b1ac
+  hash src/screens/GalleryScreen.tsx : a7ac68a9bd05a822
+  hash src/lib/settings.ts           : 9add280164c37692
+  hash src/styles/app.css            : aaa4270195e8dae1
+  pra-state : slabels.ts=hilang, semantic.ts=basis, GalleryScreen.tsx=basis, settings.ts=basis, app.css=basis
+  asap      : semua OK
+VERDICT: SUKSES - R32 (LABEL PINTAR E5) TERPASANG & TERDEPLOY
+Lanjut uji manual (tutup-total app dulu, HP & laptop):
+ 1. Galeri -> tombol "Label pintar" -> dialog (dianalisis / berlabel / menunggu) -> Labeli N foto -> pemakai pertama mengunduh mesin AI ±163 MB (sekali saja, lewat wifi) -> progres berjalan -> selesai.
+ 2. Baris chip label muncul di bawah tab (mis. "upacara (12)") -> klik -> hanya foto berlabel itu tampil -> klik lagi utk mematikan. Saringan lain tetap bekerja. Chip label juga di mode Rincian.
+ 3. Buka Detail foto -> panel "Label pintar (AI)" -> Sarankan label -> saran dng persen kemiripan -> pilih -> Simpan N label. Hapus label lewat tombol merah (dialog konfirmasi).
+ 4. Dialog "Label pintar" -> Hentikan di tengah -> kemajuan TETAP tersimpan; jalankan lagi utk lanjut sisa foto. Label dihitung dari teks di perangkat, TIDAK diunggah, tanpa unduhan foto.
+ 5. Foto yang dihapus dari galeri: labelnya ikut terbersihkan otomatis saat galeri dibuka.
+Versi aplikasi kini 2.30 (Pengaturan -> Informasi sistem).
+Laporan: /opt/fcam-rebuilt/scripts/r32/r32-patch-report.txt
+
+BLOK-R32 v2b SELESAI - target v2.30. Laporan: scripts/r32/r32-patch-report.txt + r32-blok-report.txt
+Lanjut uji manual 5 poin (daftar lengkap di verdict patcher di atas).

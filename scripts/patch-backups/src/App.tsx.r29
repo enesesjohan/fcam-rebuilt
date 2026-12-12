@@ -1,0 +1,113 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Toaster } from './components/Toaster';
+import { Sidebar } from './components/Sidebar';
+import { api, ApiError } from './lib/api';
+import { initBranding } from './lib/branding';
+import { setWorkspaceCompression } from './lib/compression';
+import { applyTheme, cacheAccount, loadCachedAccount, loadSettings, saveSettings, type Settings } from './lib/settings';
+import { getSyncStatus, startSync, stopSync, subscribeSync } from './lib/sync';
+import type { Account } from './lib/types';
+import { AuthScreen } from './screens/AuthScreen';
+import { CameraScreen } from './screens/CameraScreen';
+import { GalleryScreen } from './screens/GalleryScreen';
+import { ListsScreen } from './screens/ListsScreen';
+import { ReviewScreen } from './screens/ReviewScreen';
+import { SettingsScreen } from './screens/SettingsScreen';
+
+type Screen = 'camera' | 'review' | 'gallery' | 'lists' | 'settings';
+interface Nav { screen: Screen; id?: string }
+
+export default function App() {
+  const [settings, setSettingsState] = useState<Settings>(loadSettings);
+  const [account, setAccount] = useState<Account | null>(null);
+  const [boot, setBoot] = useState<'loading' | 'auth' | 'ready'>('loading');
+  const depth = useRef<number>(history.state?.d ?? 0);
+  const [nav, setNav] = useState<Nav>(() => (history.state?.screen ? { screen: history.state.screen, id: history.state.id } : { screen: 'camera' }));
+  const sync = useSyncExternalStore(subscribeSync, getSyncStatus);
+
+  const setSettings = useCallback((p: Partial<Settings>) => setSettingsState((s) => { const n = { ...s, ...p }; saveSettings(n); return n; }), []);
+
+  useEffect(() => applyTheme(settings.theme), [settings.theme]);
+  useEffect(() => { void initBranding(); }, []);
+
+  // Rasa aplikasi asli di PC: menu klik kanan BROWSER dimatikan di seluruh aplikasi.
+  // Pengecualian: kolom isian (salin/tempel tetap jalan) dan area yang memang boleh
+  // disalin (panel/modal informasi sistem). Menu aplikasi sendiri dipasang per layar.
+  useEffect(() => {
+    const on = (e: MouseEvent) => {
+      const el = e.target instanceof HTMLElement ? e.target : null;
+      if (!el) return;
+      if (el.closest('input, textarea, [contenteditable], .sysinfo, .allow-ctx')) return;
+      e.preventDefault();
+    };
+    document.addEventListener('contextmenu', on);
+    return () => document.removeEventListener('contextmenu', on);
+  }, []);
+
+  const go = useCallback((screen: Screen, id?: string) => {
+    depth.current += 1;
+    history.pushState({ screen, id, d: depth.current }, '');
+    setNav({ screen, id });
+  }, []);
+  const back = useCallback(() => { if (depth.current > 0) history.back(); else setNav({ screen: 'camera' }); }, []);
+  const toCamera = useCallback(() => { if (depth.current > 0) history.go(-depth.current); else setNav({ screen: 'camera' }); }, []);
+  useEffect(() => {
+    const on = (e: PopStateEvent) => {
+      const s = e.state;
+      if (s?.screen) { depth.current = s.d; setNav({ screen: s.screen, id: s.id }); }
+      else { depth.current = 0; setNav({ screen: 'camera' }); }
+    };
+    addEventListener('popstate', on);
+    return () => removeEventListener('popstate', on);
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const s = await api.session();
+        cacheAccount(s.account);
+        setWorkspaceCompression(s.account.compression); // tingkat kompresi workspace ini
+        setAccount(s.account); setBoot('ready');
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) { setBoot('auth'); return; }
+        const c = loadCachedAccount();
+        if (c) { setWorkspaceCompression(c.compression); setAccount(c); setBoot('ready'); } else setBoot('auth');
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (boot === 'ready' && account) {
+      void startSync(account.id);
+      navigator.storage?.persist?.().catch(() => {});
+    }
+  }, [boot, account]);
+
+  useEffect(() => { if (sync.sessionExpired && boot === 'ready') { stopSync(); setBoot('auth'); } }, [sync.sessionExpired, boot]);
+
+  const authed = (a: Account) => {
+    cacheAccount(a); setWorkspaceCompression(a.compression);
+    setAccount(a); setSettings({ lastCode: a.code }); setBoot('ready');
+    history.replaceState(null, ''); depth.current = 0; setNav({ screen: 'camera' });
+  };
+  const logout = async () => { await api.logout().catch(() => {}); stopSync(); cacheAccount(null); setAccount(null); setBoot('auth'); };
+
+  let body;
+  if (boot === 'loading') body = <div className="empty" style={{ margin: 'auto' }}>Memuat…</div>;
+  else if (boot === 'auth' || !account) body = <AuthScreen initialCode={settings.lastCode} expired={sync.sessionExpired} onAuthed={authed} />;
+  else {
+    const common = { account, settings, setSettings };
+    body = nav.screen === 'review' && nav.id ? <ReviewScreen account={account} id={nav.id} back={back} toCamera={toCamera} settings={settings} setSettings={setSettings} />
+      : nav.screen === 'gallery' ? <GalleryScreen account={account} settings={settings} back={back} go={go} />
+      : nav.screen === 'lists' ? <ListsScreen {...common} back={back} />
+      : nav.screen === 'settings' ? <SettingsScreen {...common} back={back} logout={logout} />
+      : <CameraScreen {...common} go={go} />;
+  }
+  return (
+    <div className="app">
+      {account && boot === 'ready' && <Sidebar active={nav.screen} go={go} account={account} />}
+      <div key={`${nav.screen}:${nav.id ?? ''}`} className="screen scr-enter">{body}</div>
+      <Toaster />
+    </div>
+  );
+}

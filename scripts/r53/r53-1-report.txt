@@ -1,0 +1,5 @@
+== R53-1: kemas basis pasca-R52 (v2.51) ==
+== gerbang 1: fingerprint v2.51 (7 berkas karya R52) ==
+
+FATAL: fingerprint src/lib/settings.ts = cd2f1b9d30c73856 (harap 2252056af601f7f4) - VPS bukan v2.51 bersih; kirim laporan ini
+BLOK-R53-1 BERHENTI - tidak ada yang berubah (sesi SSH tetap hidup)

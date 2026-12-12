@@ -1,0 +1,19 @@
+import { createRoot } from 'react-dom/client';
+import App from './App';
+import './styles/tokens.css';
+import './styles/app.css';
+
+// R48: terapkan skala tampilan SEBELUM render pertama (tanpa kedip). Nilai
+// hanya preferensi tampilan perangkat ini — bukan data penting.
+try {
+  const s = JSON.parse(localStorage.getItem('sl.settings') || '{}');
+  const K: Record<string, number> = { kecil: 0.9, normal: 1, besar: 1.15, xl: 1.3 };
+  const k = K[s.uiScale] ?? 1;
+  if (k !== 1) document.documentElement.style.setProperty('--ui-k', String(k));
+} catch (e) { /* biarkan bawaan 1 */ }
+
+createRoot(document.getElementById('root')!).render(<App />);
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}

@@ -1,0 +1,104 @@
+# R112/R113 — EDITOR VIDEO (OpenReel): bangun dist editor dan simpan ke cabang
+# `editor-dist` (satu commit, tanpa history — repo tetap ramping).
+# R113 memperbaiki langkah push R112 yang merah: (a) editor-dist.tar.gz dibuat
+# oleh build-openreel.sh di AKAR openreel (R112 nyaser ke openreel/apps/),
+# (b) cabang harus berisi FILE tar.gz + sha di akar (kontrak r112.sh/r113.sh:
+# git show FETCH_HEAD:editor-dist.tar.gz), BUKAN pohon dist; cp R112 juga
+# salah hitung tingkat direktori (../../ dari apps/web/dist = apps/).
+#
+# Kenapa di GitHub Actions, bukan di VPS: build openreel-video (±130 ribu
+# baris + three.js + transformers) butuh > 4 GB RAM — sudah dicoba di mesin
+# 4 GB dan GAGAL (OOM di fase transform). Runner Actions (publik, 16 GB)
+# melewatkannya dengan mudah; repo ini publik jadi menitnya gratis.
+#
+# Pemicu:
+#   * workflow_dispatch — dipanggil dari VPS oleh r112.sh (gh workflow run)
+#     dengan input openreel_sha (commit openreel-video yang dipaku).
+#   * push ke cabang test-editor-build — dipakai untuk memverifikasi resep
+#     build ini dari cabang uji (hasilnya tetap disimpan ke editor-dist).
+#
+# Hasil: cabang `editor-dist` berisi editor-dist.tar.gz (dist siap ekstrak
+# ke public/editor/) + editor-dist.sha (commit openreel yang dibangun —
+# kunci pencocokan di r112.sh) + dist-file-count.txt (bukti jumlah file).
+name: Editor Video Build (OpenReel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      openreel_sha:
+        description: 'Commit SHA Augani/openreel-video yang dibangun'
+        required: true
+        type: string
+  push:
+    branches: [test-editor-build]
+
+concurrency:
+  group: editor-dist-build
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Bangun dist editor
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Commit yang dipaku (default = versi terverifikasi R112)
+      OPENREEL_SHA: ${{ inputs.openreel_sha || 'b8f00fd2f1aa3b40baaf5730eb34ca7ca1cd396f' }}
+    steps:
+      - name: Checkout repo galeri (resep build)
+        uses: actions/checkout@v4
+
+      - name: Checkout Augani/openreel-video pada commit terpaku
+        uses: actions/checkout@v4
+        with:
+          repository: Augani/openreel-video
+          ref: ${{ env.OPENREEL_SHA }}
+          path: openreel
+
+      - name: Pasang pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
+
+      - name: Pasang Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: openreel/pnpm-lock.yaml
+
+      - name: Bangun dist editor (install + wasm + tambalan + vite + pasca-proses)
+        run: bash scripts/editor/build-openreel.sh "$OPENREEL_SHA" openreel
+
+      - name: Simpan artefak (cadangan 90 hari)
+        uses: actions/upload-artifact@v4
+        with:
+          name: editor-dist
+          path: |
+            openreel/editor-dist.tar.gz
+            openreel/editor-dist.sha
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Dorong ke cabang editor-dist (history tunggal — repo tetap ramping)
+        run: |
+          set -euo pipefail
+          cd openreel
+          test -s editor-dist.tar.gz
+          test "$(cat editor-dist.sha)" = "$OPENREEL_SHA"
+          tar -tzf editor-dist.tar.gz | grep -c . > dist-file-count.txt
+          STAGE="$(mktemp -d)"
+          git -C "$STAGE" init -q -b editor-dist
+          git -C "$STAGE" config user.name "fcam-ci"
+          git -C "$STAGE" config user.email "fcam-ci@users.noreply.github.com"
+          mv editor-dist.tar.gz editor-dist.sha dist-file-count.txt "$STAGE/"
+          git -C "$STAGE" add -A
+          git -C "$STAGE" commit -q -m "editor-dist: built from openreel ${OPENREEL_SHA}"
+          git -C "$STAGE" remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git -C "$STAGE" push -f origin editor-dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENREEL_SHA: ${{ env.OPENREEL_SHA }}

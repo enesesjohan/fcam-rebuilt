@@ -1,0 +1,98 @@
+========================================================================
+R38 PATCHER - Dua Tab Pasca-Jepret (Data anak / Judul kegiatan; target v2.36)
+========================================================================
+Gerbang side file LOLOS (2 berkas payload utuh, sha OK)
+========================================================================
+[1] GERBANG PRA-STATE
+  GUARD worker/src/index.ts        OK (d9075cbd, pasca-R24-B1)
+  GUARD worker/src/photocopy.ts    OK (13141a06, R23)
+  GUARD worker/src/models.ts       OK (7dd1d67d, pasca-R28)
+  GUARD src/main.tsx               OK (349b1e0a, pra-R38)
+  GUARD src/App.tsx                OK (f4f87040, pasca-R29)
+  GUARD src/components/Sidebar.tsx OK (93dc64c0, pasca-R29)
+  GUARD src/components/BottomNav.tsx OK (ffb390f8, pasca-R29 (BARU R29))
+  GUARD src/lib/pwa.ts             OK (b8dcc536, pasca-R29 (BARU R29))
+  GUARD src/screens/CameraScreen.tsx OK (72db4c44, pasca-R29)
+  GUARD src/screens/ListsScreen.tsx OK (e393a11c, pasca-R29)
+  GUARD src/lib/api.ts             OK (83f38004, pasca-R23)
+  GUARD src/lib/copyclip.ts        OK (cafa7830, pasca-R23)
+  GUARD src/lib/audiostudio.ts     OK (bda8c6d1, R20-R22)
+  GUARD src/lib/types.ts           OK (7a29692e, R22)
+  GUARD src/lib/cutout.ts          OK (a58becbb, pasca-R24-B2)
+  GUARD src/lib/denoise.ts         OK (d3e236a9, pasca-R25)
+  GUARD src/lib/ocr.ts             OK (d84ef61b, R26 (mesin OCR - tak disentuh R38))
+  GUARD src/lib/db.ts              OK (84172009, basis IDB utama v3 - tak disentuh R38)
+  GUARD src/lib/blobstore.ts       OK (fda33d09, pra-R38)
+  GUARD src/lib/sync.ts            OK (50ea9677, pra-R38)
+  GUARD src/lib/photos.ts          OK (9f9326b0, pra-R38)
+  GUARD src/lib/search.ts          OK (abb40ea5, pasca-R30 (korpus OCR))
+  GUARD src/lib/ocrcorpus.ts       OK (3287ccb9, R30 (korpus OCR - tak disentuh R38))
+  GUARD src/lib/phash.ts           OK (5a47ea59, R31 (indeks pHash - tak disentuh R38))
+  GUARD src/lib/semantic.ts        OK (23f1d29f, Rilis-32 label pintar - tak disentuh R38)
+  GUARD src/lib/slabels.ts         OK (7aad87c7, Rilis-32 label pintar - tak disentuh R38)
+  GUARD src/lib/sstats.ts          OK (43d1b673, Rilis-33 dasbor penyimpanan - tak disentuh R38)
+  GUARD src/lib/localclean.ts      OK (151c9b9c, Rilis-34 bersih salinan lokal - tak disentuh R38)
+  GUARD src/components/Dialog.tsx  OK (2a1f4936, Rilis-36 tombol X/Esc - tak disentuh R38)
+  GUARD src/components/InfoDot.tsx OK (4b52f1ba, Rilis-36 ikon info - tak disentuh R38)
+  GUARD src/components/AudioRecorder.tsx OK (72664a3f, Rilis-36 rekam audio - tak disentuh R38)
+  GUARD src/screens/SettingsScreen.tsx OK (45aa8856, Rilis-36 ikon info Pengaturan - tak disentuh R38)
+  GUARD src/screens/GalleryScreen.tsx OK (671dd8a0, Rilis-36 ikon info Galeri - tak disentuh R38)
+  GUARD src/styles/app.css         OK (18516962, Rilis-37 css kamera lanskap - tak disentuh R38)
+  src/lib/settings.ts           : basis
+  src/screens/ReviewScreen.tsx  : basis
+Pra-state LOLOS
+========================================================================
+[2] PASANG 2 BERKAS (R38 murni klien - worker & D1 tidak disentuh)
+  src/lib/settings.ts -> R38 (cadangan .r38)
+  src/screens/ReviewScreen.tsx -> R38 (cadangan .r38)
+  src/lib/settings.ts terpasang: hash OK (ce3d2e18)
+  src/screens/ReviewScreen.tsx terpasang: hash OK (51648155)
+========================================================================
+[3] BUILD
+  npm run build OK (log r38-build.log)
+========================================================================
+[4] DEPLOY
+  npx wrangler deploy OK (log r38-deploy.log)
+========================================================================
+[5] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                            -> 200  OK
+  GET  / memuat bundel /assets/     -> OK (bundel baru terpasang)
+  GET  /sw.js                       -> 200  OK (service worker)
+  GET  /api/share/ping              -> OK (r17.3)
+  POST /api/uploads/reserve         -> 403  OK (terlindungi)
+  GET  /api/folders                 -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy             -> 403  OK (regresi R23 aman)
+  GET  modnet-fp16 Range 1 MB       -> OK (regresi R24 aman, prefix 7c75a1c9)
+  GET  /api/models/ort.min.mjs      -> OK (367950 byte, MIME js, regresi R24 aman)
+  GET  /api/models/dfn3-bg.wasm R1MB-> OK (prefix sha cfd8b213, MIME wasm, regresi R25 aman)
+  GET  /api/models/dfn3-model...    -> OK (penuh 7983136 byte, regresi R25 aman)
+  GET  /api/models/tesseract.esm.min.js ........ -> OK (penuh 63220 byte, sha 64871d76, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/tesseract-worker.js ......... -> OK (penuh 111307 byte, sha 576b7df7, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/tesseract-core-simd-lstm.wasm.js  -> OK (penuh 3899472 byte, sha c58b46a4, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/ind.traineddata.gz .......... -> OK (penuh 1194182 byte, sha a8896d2f, MIME application/gzip, regresi R26 aman)
+  GET  /api/models/transformers.min.js ......... -> OK (penuh 586230 byte, sha 8d6716d9, MIME text/javascript, regresi R27 aman)
+  GET  /api/models/e5/config.json .............. -> OK (penuh 658 byte, sha cb994552, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/tokenizer_config.json .... -> OK (penuh 443 byte, sha a1d6bc87, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/tokenizer.json ........... -> OK (penuh 17082730 byte, sha 0b44a9d7, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/onnx/model_quantized.onnx  -> OK (Range 1 MB, prefix 6b8f1e5c, total 118308185, MIME application/octet-stream, regresi R27 aman)
+  GET  /api/models/ort-wasm-simd-threaded.asyncify.mjs  -> OK (penuh 53057 byte, sha 3d1c8599, MIME text/javascript, R28 aman)
+  GET  /api/models/ort-wasm-simd-threaded.asyncify.wasm  -> OK (Range 1 MB, prefix d94a2893, total 26781914, MIME application/wasm, R28 aman)
+  GET  /api/models/e5 (datar)       -> 404  OK (bukan nama datar)
+  GET  /api/models/e5/bukan-list.js -> 404  OK (daftar putih e5)
+  GET  /api/models/tidak-ada.onnx   -> 404  OK (daftar putih)
+========================================================================
+[6] VERDICT
+  hash src/lib/settings.ts           : ce3d2e1857333958
+  hash src/screens/ReviewScreen.tsx  : 516481559664b2ea
+  pra-state : settings.ts=basis, ReviewScreen.tsx=basis
+  asap      : semua OK
+VERDICT: SUKSES - R38 (DUA TAB PASCA-JEPRET) TERPASANG & TERDEPLOY
+Lanjut uji manual (HP & laptop; jepret & beri nama):
+ 1. Jepret foto baru -> layar Beri nama foto kini ADA DUA TAB: "Data anak" (Nama anak + Kelas) dan "Judul kegiatan" (Project + Catatan/Judul). Checklist tetap terisi otomatis; saran nama tetap muncul di tab Data anak.
+ 2. Ketuk tab "Judul kegiatan" -> kolom Project (opsional, datalist) + Catatan/Judul. Bila nama anak belum valid: muncul petunjuk "isi dulu di tab Data anak" dan tombol Simpan tetap terkunci.
+ 3. Project dokumentasi umum -> layar langsung dibuka di tab "Judul kegiatan"; tab "Data anak" hanya menampilkan keterangan tanpa-nama-anak; Simpan tak butuh nama. Video (Beri nama video + tombol Frame) dan audio dapat dua tab yang sama.
+ 4. Buka foto lama dari Galeri -> Ubah info: dua tab tetap ada; Simpan perubahan berjalan seperti biasa; tombol Ambil ulang / Simpan & berikutnya tak berubah.
+ 5. Fitur lama tetap: R37 kamera lanskap rana kanan, R36 tombol X/Esc + ikon (i), R35 saklar modul AI, R34 bersih salinan lokal; versi 2.36.
+Versi aplikasi kini 2.36 (Pengaturan -> Informasi sistem).
+exit=0

@@ -1,0 +1,162 @@
+// R76: KAMERA FULL NATIVE — jembatan plugin Capacitor "NativeCam" (Java/
+// CameraX, dipasang di proyek Android oleh blok R76-APK). Latar: di banyak
+// WebView Capacitor, jalur kamera web (getUserMedia + ImageCapture +
+// MediaRecorder) tidak berfungsi — foto tidak tersimpan / video tidak
+// merekam. Plugin ini memindahkan SELURUH jalur kamera ke native: pratinjau
+// (PreviewView overlay), jepret (ImageCapture sensor penuh), rekam video
+// (Recorder MP4 H.264+AAC + bitrate ladder profil web), lampu/zoom/fokus/EV.
+//
+// Tanpa dependensi @capacitor/* — memakai global Capacitor yang disuntik
+// runtime ke WebView (pola lib/native.ts R72), jadi bundel web murni dan
+// npm ci VPS tak berubah. Di browser/PWA semua fungsi no-op/false — perilaku
+// PWA NOL berubah (jalur getUserMedia lama tetap).
+//
+// Pola komunikasi: SEMUA permintaan/jawaban (tanpa event push) — JS memanggil
+// metode plugin (Promise), rekaman dipantau dengan polling recStats().
+// Berkas hasil (JPEG/MP4 di cacheDir Android) dibaca lintas jembatan
+// per-bongkah base64 (nativeReadFile) lalu dihapus (release) — path di luar
+// hasil plugin ditolak oleh native.
+
+import { isNativeApp } from './native';
+
+/** Bentuk bingkai overlay pratinjau (CSS px, relatif sudut kiri-atas WebView). */
+export interface NativeFrame { x: number; y: number; w: number; h: number }
+
+/** Hasil open() — kemampuan perangkat versi native (jujur dari CameraX). */
+export interface NativeCamInfo {
+  hasFlash: boolean;
+  zoomMin: number;
+  zoomMax: number;
+  evMin: number | null;
+  evMax: number | null;
+  evStep: number | null;
+  videoSupported: boolean;
+  front: boolean;
+}
+
+/** Hasil capturePhoto() — berkas JPEG di cacheDir Android. */
+export interface NativeShot { path: string; w: number; h: number; bytes: number }
+
+/** Hasil stopRec() — berkas MP4 di cacheDir Android (ok=false bila gagal). */
+export interface NativeRecResult { ok: boolean; path?: string | null; ms: number; bytes: number; none?: boolean; error?: string }
+
+// ---- plugin handle (memo; null = tidak tersedia) ---------------------------
+
+let pluginMemo: unknown;
+
+/** Proxy plugin NativeCam, atau null bila tidak berjalan di APK. */
+export function nativeCamPlugin(): Record<string, (arg?: unknown) => Promise<any>> | null {
+  if (pluginMemo !== undefined) return pluginMemo as Record<string, (arg?: unknown) => Promise<any>> | null;
+  pluginMemo = null;
+  if (!isNativeApp()) return null;
+  const cap = (globalThis as { Capacitor?: any }).Capacitor;
+  try {
+    // Capacitor 3–7: registerPlugin global milik jembatan menyuntik proxy
+    // yang merutekan panggilan ke plugin Java terdaftar.
+    if (cap && typeof cap.registerPlugin === 'function') pluginMemo = cap.registerPlugin('NativeCam');
+    else if (cap?.Plugins?.NativeCam) pluginMemo = cap.Plugins.NativeCam;
+  } catch { pluginMemo = null; }
+  return pluginMemo as Record<string, (arg?: unknown) => Promise<any>> | null;
+}
+
+/** True bila kode berjalan di APK DAN plugin NativeCam tersedia. */
+export function nativeCamOk(): boolean { return nativeCamPlugin() != null; }
+
+/** Hanya untuk pengujian: bersihkan memo plugin + bingkai tersimpan. */
+export function __resetNativeCamForTests(): void { pluginMemo = undefined; lastFrame = null; }
+
+// ---- overlay pratinjau ------------------------------------------------------
+
+let lastFrame: NativeFrame | null = null;
+
+/** Bingkai overlay terakhir yang diketahui (dipakai ulang saat buka ulang kamera). */
+export function nativeLastFrame(): NativeFrame | null { return lastFrame; }
+
+/** Posisikan overlay pratinjau native (CSS px) — null = sembunyikan. */
+export async function nativeSetFrame(f: NativeFrame | null): Promise<void> {
+  lastFrame = f;
+  const p = nativeCamPlugin();
+  if (!p) return;
+  try { await p.setFrame({ frame: f }); } catch { /* overlay best-effort */ }
+}
+
+// ---- pembacaan berkas native → Blob (per-bongkah base64) ---------------------
+
+/** Ukuran bongkahan baca (1 MiB — keseimbangan laju jembatan vs jumlah panggilan). */
+export const NATIVE_CHUNK = 1 << 20;
+
+/** Rencana baca [offset, panjang] per bongkah — murni (diuji unit). */
+export function chunkPlan(total: number, chunk: number = NATIVE_CHUNK): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  if (!Number.isFinite(total) || total <= 0 || !(chunk > 0)) return out;
+  for (let off = 0; off < total; off += chunk) out.push([off, Math.min(chunk, total - off)]);
+  return out;
+}
+
+/** Base64 → bytes (atob tersedia di WebView & node modern). Murni (diuji unit). */
+export function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
+  const bin = atob(b64);
+  const buf = new ArrayBuffer(bin.length);
+  const out = new Uint8Array(buf);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/**
+ * Baca berkas hasil kamera native menjadi Blob. Jembatan Capacitor tidak bisa
+ * memindahkan berkas besar sekaligus — dibaca per-bongkah base64 lalu
+ * dirakit. Ukuran berkas diketahui dari hasil stopRec/capturePhoto, dipakai
+ * utk progres jujur; eof native yang menjadi penentu berhenti.
+ */
+export async function nativeReadFile(path: string, mime: string, totalBytes?: number, onProgress?: (pct: number) => void): Promise<Blob> {
+  const p = nativeCamPlugin();
+  if (!p) throw new Error('Kamera native tidak tersedia di sini.');
+  const parts: BlobPart[] = [];
+  let off = 0;
+  let done = false;
+  let got = 0;
+  while (!done) {
+    const r = await p.readChunk({ path, offset: off, len: NATIVE_CHUNK });
+    const b64 = typeof r?.b64 === 'string' ? r.b64 : '';
+    if (b64) {
+      const u8 = b64ToBytes(b64);
+      parts.push(u8);
+      got += u8.length;
+      off += u8.length;
+    }
+    done = r?.eof === true;
+    if (!b64 && !done) done = true; // jaga-jaga: baca kosong = berhenti
+    if (onProgress && totalBytes && totalBytes > 0) {
+      onProgress(Math.min(100, Math.floor((got / totalBytes) * 100)));
+    }
+  }
+  return new Blob(parts, { type: mime });
+}
+
+// ---- frame pratinjau kecil (poster + siaran snapshot) ------------------------
+
+/** Ambil frame pratinjau sebagai data URL JPEG kecil (null bila belum siap). */
+export async function nativeGrabDataUrl(maxW: number, quality: number): Promise<string | null> {
+  const p = nativeCamPlugin();
+  if (!p) return null;
+  try {
+    const r = await p.grabJpeg({ maxW, quality: Math.round(quality * 100) });
+    return typeof r?.b64 === 'string' && r.b64 ? `data:image/jpeg;base64,${r.b64}` : null;
+  } catch { return null; }
+}
+
+// ---- konversi EV native ↔ satuan stop web (murni — diuji unit) ----------------
+
+/** Rentang EV (stop) dari indeks+step kompensasi CameraX — null bila tak didukung. */
+export function evRangeFromIndices(minIdx: number, maxIdx: number, step: number): { min: number; max: number; step: number } | null {
+  if (!(step > 0) || !Number.isFinite(minIdx) || !Number.isFinite(maxIdx) || maxIdx <= minIdx) return null;
+  const round2 = (v: number) => Math.round(v * 100) / 100;
+  return { min: round2(minIdx * step), max: round2(maxIdx * step), step: round2(step) };
+}
+
+/** Nilai EV (stop) → indeks kompensasi terdekat, dipatok ke rentang. */
+export function evToIndex(ev: number, step: number, minIdx: number, maxIdx: number): number {
+  if (!(step > 0)) return 0;
+  const raw = Math.round(ev / step);
+  return Math.min(maxIdx, Math.max(minIdx, Number.isFinite(raw) ? raw : 0));
+}

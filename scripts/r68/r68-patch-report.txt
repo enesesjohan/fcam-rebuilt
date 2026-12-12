@@ -1,0 +1,85 @@
+== R68 PATCHER — alat lanskap ke pojok kiri-atas + menu PRO ikon-saja ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 9 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 41 berkas ==
+[OK] GUARD lolos (41 berkas basis utuh — worker + klien tak tersentuh R68)
+
+== deteksi state pohon ==
+  settings.ts sha16 76d2ab2b03878e19 -> v2.65 pasca-R67 (mode lanskap ringkas)
+
+== GERBANG 2b: precheck per berkas (terima basis v2.62 / v2.63 / v2.64 / v2.65) ==
+  src/screens/CameraScreen.tsx -> BASIS v2.65 (R67) (18804ae4cc066436) -> backup .r68 lalu timpa
+  src/styles/app.css -> BASIS v2.65 (R67) (88c0cc8fabb9c498) -> backup .r68 lalu timpa
+  src/lib/settings.ts -> BASIS v2.65 (R67) (76d2ab2b03878e19) -> backup .r68 lalu timpa
+  src/lib/orient.ts -> R68 TERPASANG -> skip (idempoten)
+  tests/orient.test.ts -> R68 TERPASANG -> skip (idempoten)
+  src/App.tsx -> R68 TERPASANG -> skip (idempoten)
+  src/screens/GalleryScreen.tsx -> R68 TERPASANG -> skip (idempoten)
+  src/components/BottomNav.tsx -> R68 TERPASANG -> skip (idempoten)
+  src/components/Sidebar.tsx -> R68 TERPASANG -> skip (idempoten)
+
+Jeda 3 detik (R68_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] src/screens/CameraScreen.tsx -> .r68 (keep-first)
+  [PASANG] src/screens/CameraScreen.tsx (62651B, sha16 32810baf2dd894ee) — MODIF R68 — rel alat vertikal POJOK KIRI ATAS (lampu/grid/info + ikon PRO) + menu PRO ikon-saja 3×3 tanpa teks (lencana nilai; rel sembunyi selama terbuka); prosheet ber-teks penuh kini hanya posisi tegak
+  [BACKUP] src/styles/app.css -> .r68 (keep-first)
+  [PASANG] src/styles/app.css (85084B, sha16 fc30afe45aa9c50a) — MODIF R68 — .cam-land: .land-ui overlay, .land-rail rel vertikal pojok kiri-atas, .landpro menu ikon 3×3, .lpbadge lencana nilai; rana bulat kanan-bawah tanpa bar gradasi
+  [BACKUP] src/lib/settings.ts -> .r68 (keep-first)
+  [PASANG] src/lib/settings.ts (14341B, sha16 74191c9fa480e097) — MODIF R68 — APP_VERSION 2.62/2.63/2.64/2.65 -> 2.66 (rel lanskap kiri-atas + menu PRO ikon-saja)
+
+== LANGKAH 4: vitest (300 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (300 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-TIFKVsLW.js (bundel baru) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R68 ==
+Terpasang : 3 file
+Skip      : 6 file (sudah versi R68)
+STATUS: SUKSES — R68 klien terpasang & terdeploy.
+
+Uji manual R68 (HP — pakai perangkat yang tampilannya tadi kurang enak):
+  1. Buka layar KAMERA, putar HP ke MENDATAR: alat (lampu/grid/info + ikon
+     PRO) kini REL VERTIKAL di POJOK KIRI ATAS; rana bulat besar tetap
+     KANAN-BAWAH; pil FOTO/VIDEO tetep di atas-tengah. Tidak ada lagi
+     pil alat yang menempel rana di dasar layar.
+  2. Ketuk ikon PRO (garis-tiga) di ujung rel: muncul menu 3×3 HANYA
+     IKON TANPA TEKS — tutup(✕), timer, rasio, histogram, peaking,
+     verifikasi, GPS, watermark, tema. Nilai tampil sebagai lencana
+     kecil (mis. 3, 4:3) — bukan kata. Selama terbuka, rel sembunyi;
+     ketuk ✕ untuk menutup dan rel kembali.
+  3. Ketuk tombol info (i): dialog penjelas tetap seperti R67 — kembali
+     ke posisi tegak untuk galeri/pengaturan/daftar.
+  4. Putar kembali ke TEGAK: SEMUA kembali seperti biasa — panel PRO
+     penuh ber-teks, tombol galeri/mic/remote/ganti kamera lengkap.
+  5. PC/laptop: semua layar tetap seperti sediakala (R68 hanya layar
+     kamera pada perangkat SENTUH mendatar).
+
+Rollback: pulihkan .r68 (cp file.r68 file) untuk 9 berkas di atas, lalu
+npm run build && npx wrangler deploy.
+
+Selesai: 2026-10-30T23:56:08.954Z (exit 0)

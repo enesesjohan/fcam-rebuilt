@@ -1,0 +1,192 @@
+import type { Env } from './env';
+import { Ctx, HttpError, audit, fromHex, json, now, randomHex, readJson, route, safeEqual, sha256Hex, toHex, uuid } from './util';
+
+const COOKIE = 'sl_session';
+const SESSION_TTL = 30 * 24 * 3600 * 1000;
+const ITER = 100_000; // batas PBKDF2 di runtime Workers
+const WINDOW = 15 * 60_000;
+const MAX_PER_KEY = 5;
+const MAX_PER_IP = 20;
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+export interface Auth { id: string; code: string; name: string; sid: string; compression: string }
+
+export const normCode = (s: unknown) => (typeof s === 'string' ? s.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+
+export async function hashPin(pin: string, saltHex: string, iter: number, pepper: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(`${pin}:${pepper}`), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: fromHex(saltHex), iterations: iter }, key, 256);
+  return toHex(new Uint8Array(bits));
+}
+
+export function assertSameOrigin(c: Ctx) {
+  if (c.req.method === 'GET' || c.req.method === 'HEAD') return;
+  const origin = c.req.headers.get('origin');
+  const allowed = new Set([c.url.host, ...(c.env.ALLOWED_HOSTS ?? '').split(',').map((s) => s.trim()).filter(Boolean)]);
+  let host = '';
+  try { host = origin ? new URL(origin).host : ''; } catch { /* origin rusak */ }
+  if (!host || !allowed.has(host)) throw new HttpError(403, 'bad_origin', 'Permintaan ditolak.');
+}
+
+export function parseCookie(h: string | null): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const part of (h ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+
+export async function getAuth(c: Ctx): Promise<Auth | null> {
+  const token = parseCookie(c.req.headers.get('cookie'))[COOKIE];
+  if (!token || token.length < 20) return null;
+  const sid = await sha256Hex(token);
+  const row = await c.env.DB.prepare(
+    "SELECT a.id AS id, a.code AS code, a.name AS name, a.compression_level AS compression FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.id = ?1 AND s.expires_at > ?2 AND a.status = 'active'",
+  ).bind(sid, now()).first<{ id: string; code: string; name: string; compression: string | null }>();
+  return row ? { ...row, compression: row.compression || 'medium', sid } : null;
+}
+
+export async function requireAuth(c: Ctx): Promise<Auth> {
+  assertSameOrigin(c);
+  const a = await getAuth(c);
+  if (!a) throw new HttpError(401, 'unauthorized', 'Sesi berakhir. Silakan masuk kembali.');
+  return a;
+}
+
+async function createSession(c: Ctx, accountId: string): Promise<string> {
+  const token = randomHex(32);
+  const t = now();
+  await c.env.DB.prepare('INSERT INTO sessions(id,account_id,created_at,expires_at) VALUES(?1,?2,?3,?4)')
+    .bind(await sha256Hex(token), accountId, t, t + SESSION_TTL).run();
+  await c.env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?1').bind(t).run();
+  const secure = c.url.protocol === 'https:' ? '; Secure' : '';
+  return `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL / 1000}${secure}`;
+}
+
+export const clientIp = (c: Ctx) => c.req.headers.get('cf-connecting-ip') ?? c.req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
+
+export async function checkRate(c: Ctx, keys: Array<[string, number]>) {
+  const since = now() - WINDOW;
+  for (const [key, max] of keys) {
+    const r = await c.env.DB.prepare('SELECT COUNT(*) AS n, MIN(at) AS oldest FROM login_attempts WHERE key = ?1 AND at > ?2')
+      .bind(key, since).first<{ n: number; oldest: number | null }>();
+    if ((r?.n ?? 0) >= max) {
+      const retry = Math.max(1, Math.ceil(((r?.oldest ?? now()) + WINDOW - now()) / 1000));
+      throw new HttpError(429, 'rate_limited', 'Terlalu banyak percobaan. Coba lagi nanti.', { retryAfter: retry }, { 'retry-after': String(retry) });
+    }
+  }
+}
+export async function recordFail(c: Ctx, keys: string[]) {
+  const t = now();
+  await c.env.DB.batch([
+    ...keys.map((k) => c.env.DB.prepare('INSERT INTO login_attempts(key,at) VALUES(?1,?2)').bind(k, t)),
+    c.env.DB.prepare('DELETE FROM login_attempts WHERE at < ?1').bind(t - WINDOW),
+  ]);
+}
+
+const pepper = (env: Env) => env.PIN_PEPPER ?? '';
+const PIN_RE = /^\d{6}$/;
+const BAD_CRED = () => new HttpError(401, 'invalid_credentials', 'Kode workspace atau PIN salah.');
+
+export function newCode(): string {
+  const b = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(b, (x) => CODE_ALPHABET[x % CODE_ALPHABET.length]).join('');
+}
+
+export const authRoutes = [
+  route('POST', '/api/auth/activate', async (c) => {
+    assertSameOrigin(c);
+    const ip = clientIp(c);
+    await checkRate(c, [[`act:${ip}`, MAX_PER_KEY]]);
+    const b = await readJson<{ name?: string; bootstrapPin?: string; newPin?: string }>(c.req);
+    const name = typeof b.name === 'string' ? b.name.replace(/\s+/g, ' ').trim() : '';
+    if (name.length < 2 || name.length > 60) throw new HttpError(400, 'invalid_name', 'Nama workspace 2–60 karakter.');
+    if (!PIN_RE.test(b.newPin ?? '')) throw new HttpError(400, 'invalid_pin', 'PIN baru harus 6 digit angka.');
+    const bootstrap = c.env.BOOTSTRAP_PIN;
+    if (!bootstrap) throw new HttpError(403, 'activation_disabled', 'Aktivasi dinonaktifkan pada server ini.');
+    if (!safeEqual(String(b.bootstrapPin ?? ''), bootstrap)) {
+      await recordFail(c, [`act:${ip}`]);
+      await audit(c.env, null, 'activate_fail');
+      throw new HttpError(401, 'invalid_bootstrap', 'PIN aktivasi salah.');
+    }
+    if (safeEqual(b.newPin!, bootstrap)) throw new HttpError(400, 'pin_same_as_bootstrap', 'PIN baru tidak boleh sama dengan PIN aktivasi.');
+
+    const id = uuid();
+    const salt = randomHex(16);
+    const hash = await hashPin(b.newPin!, salt, ITER, pepper(c.env));
+    let code = newCode();
+    for (let i = 0; ; i++) {
+      try {
+        await c.env.DB.prepare('INSERT INTO accounts(id,code,name,pin_hash,pin_salt,pin_iterations,created_at) VALUES(?1,?2,?3,?4,?5,?6,?7)')
+          .bind(id, code, name, hash, salt, ITER, now()).run();
+        break;
+      } catch (e) {
+        if (i > 5) throw e;
+        code = newCode();
+      }
+    }
+    await audit(c.env, id, 'activate');
+    const cookie = await createSession(c, id);
+    return json({ account: { id, code, name, compression: 'medium' } }, 201, { 'set-cookie': cookie });
+  }),
+
+  route('POST', '/api/auth/login', async (c) => {
+    assertSameOrigin(c);
+    const ip = clientIp(c);
+    const b = await readJson<{ code?: string; pin?: string }>(c.req);
+    const code = normCode(b.code);
+    const pin = typeof b.pin === 'string' ? b.pin : '';
+    await checkRate(c, [[`code:${code}`, MAX_PER_KEY], [`ip:${ip}`, MAX_PER_IP]]);
+
+    const acc = code ? await c.env.DB.prepare('SELECT id,code,name,pin_hash,pin_salt,pin_iterations,status,compression_level AS compression FROM accounts WHERE code = ?1').bind(code)
+      .first<{ id: string; code: string; name: string; pin_hash: string; pin_salt: string; pin_iterations: number; status: string; compression: string | null }>() : null;
+    const calc = await hashPin(PIN_RE.test(pin) ? pin : '000000', acc?.pin_salt ?? '00'.repeat(16), acc?.pin_iterations ?? ITER, pepper(c.env));
+    if (!acc || !PIN_RE.test(pin) || !safeEqual(calc, acc.pin_hash)) {
+      await recordFail(c, [`code:${code}`, `ip:${ip}`]);
+      await audit(c.env, acc?.id ?? null, 'login_fail');
+      throw BAD_CRED();
+    }
+    if (acc.status !== 'active') throw new HttpError(403, 'account_locked', 'Workspace dinonaktifkan. Hubungi admin.');
+    await c.env.DB.prepare('DELETE FROM login_attempts WHERE key = ?1').bind(`code:${code}`).run();
+    await audit(c.env, acc.id, 'login');
+    const cookie = await createSession(c, acc.id);
+    return json({ account: { id: acc.id, code: acc.code, name: acc.name, compression: acc.compression || 'medium' } }, 200, { 'set-cookie': cookie });
+  }),
+
+  route('POST', '/api/auth/logout', async (c) => {
+    assertSameOrigin(c);
+    const a = await getAuth(c);
+    if (a) await c.env.DB.prepare('DELETE FROM sessions WHERE id = ?1').bind(a.sid).run();
+    const secure = c.url.protocol === 'https:' ? '; Secure' : '';
+    return json({ ok: true }, 200, { 'set-cookie': `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${secure}` });
+  }),
+
+  route('GET', '/api/auth/session', async (c) => {
+    const a = await getAuth(c);
+    if (!a) throw new HttpError(401, 'unauthorized', 'Belum masuk.');
+    return json({ account: { id: a.id, code: a.code, name: a.name, compression: a.compression } });
+  }),
+
+  route('POST', '/api/auth/change-pin', async (c) => {
+    const a = await requireAuth(c);
+    await checkRate(c, [[`pin:${a.id}`, MAX_PER_KEY]]);
+    const b = await readJson<{ currentPin?: string; newPin?: string }>(c.req);
+    if (!PIN_RE.test(b.newPin ?? '') || !PIN_RE.test(b.currentPin ?? '')) throw new HttpError(400, 'invalid_pin', 'PIN harus 6 digit angka.');
+    const acc = await c.env.DB.prepare('SELECT pin_hash,pin_salt,pin_iterations FROM accounts WHERE id = ?1').bind(a.id)
+      .first<{ pin_hash: string; pin_salt: string; pin_iterations: number }>();
+    if (!acc || !safeEqual(await hashPin(b.currentPin!, acc.pin_salt, acc.pin_iterations, pepper(c.env)), acc.pin_hash)) {
+      await recordFail(c, [`pin:${a.id}`]);
+      throw new HttpError(401, 'invalid_credentials', 'PIN saat ini salah.');
+    }
+    if (c.env.BOOTSTRAP_PIN && safeEqual(b.newPin!, c.env.BOOTSTRAP_PIN)) throw new HttpError(400, 'pin_same_as_bootstrap', 'PIN baru tidak boleh sama dengan PIN aktivasi.');
+    const salt = randomHex(16);
+    const hash = await hashPin(b.newPin!, salt, ITER, pepper(c.env));
+    await c.env.DB.batch([
+      c.env.DB.prepare('UPDATE accounts SET pin_hash=?1,pin_salt=?2,pin_iterations=?3 WHERE id=?4').bind(hash, salt, ITER, a.id),
+      c.env.DB.prepare('DELETE FROM sessions WHERE account_id=?1 AND id<>?2').bind(a.id, a.sid),
+    ]);
+    await audit(c.env, a.id, 'change_pin');
+    return json({ ok: true });
+  }),
+];

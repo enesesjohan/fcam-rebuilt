@@ -1,0 +1,126 @@
+== R30 v2b: korpus teks OCR - teks foto jadi bisa dicari (murni klien) ==
+== gerbang dasar: ping r17.x + R22 + R23 ==
+worker hidup OK ({"ok":true,"r17":"r17.3"})
+dasar R22 OK (rute folder hidup + terlindungi, kode 401)
+dasar R23 OK (rute salin hidup + terlindungi, kode 403)
+
+== unduh payload R30 v2b (tar.gz 58152 byte; sha 30e8315df1e4f0a0...) ==
+mirror: https://paste.rs/7vvYE
+  OK (58152 byte, sha cocok)
+
+== gerbang aset online R24-R28: ekspektasi diekstrak dari tabel patcher ==
+tabel patcher terparse: 25 GUARD + 11 aset + 4 inline (R24-R28)
+    tesseract.esm.min.js OK (penuh 63220 byte, sha 64871d76)
+    tesseract-worker.js OK (penuh 111307 byte, sha 576b7df7)
+    tesseract-core-simd-lstm.wasm.js OK (penuh 3899472 byte, sha c58b46a4)
+    ind.traineddata.gz OK (penuh 1194182 byte, sha a8896d2f)
+    transformers.min.js OK (penuh 586230 byte, sha 8d6716d9)
+    e5/config.json OK (penuh 658 byte, sha cb994552)
+    e5/tokenizer_config.json OK (penuh 443 byte, sha a1d6bc87)
+    e5/tokenizer.json OK (penuh 17082730 byte, sha 0b44a9d7)
+    e5/onnx/model_quantized.onnx OK (Range 1 MB, total 118308185, prefix 6b8f1e5c)
+    ort-wasm-simd-threaded.asyncify.mjs OK (penuh 53057 byte, sha 3d1c8599)
+    ort-wasm-simd-threaded.asyncify.wasm OK (Range 1 MB, total 26781914, prefix d94a2893)
+    modnet-fp16.onnx OK (Range 1 MB, total 12984781, prefix 7c75a1c9)
+    ort.min.mjs OK (penuh 367950 byte, sha 0ca19c22)
+    dfn3-bg.wasm OK (Range 1 MB, total 16418651, prefix cfd8b213)
+    dfn3-model.tar.gz OK (penuh 7983136 byte, sha c94d91f7)
+dasar R24 OK (model AI: modnet Range 1 MB + ort.min.mjs penuh)
+dasar R25 OK (peredam derau: dfn3-bg Range 1 MB + model penuh)
+dasar R26 OK (4 aset tesseract penuh: esm, worker, core 3,9 MB, ind 1,2 MB)
+dasar R27 OK (transformers + 4 aset E5: 3 kecil penuh + tokenizer 17 MB + onnx Range)
+dasar R28 OK (asyncify.mjs penuh + asyncify.wasm Range 1 MB)
+GERBANG ASET ONLINE LOLOS (15 titik; ekspektasi dari tabel patcher payload)
+
+== gerbang lokal: 25 berkas GUARD (nilai dari H-table patcher) ==
+GUARD worker/src/index.ts OK (d9075cbd, pasca-R24-B1)
+GUARD worker/src/photocopy.ts OK (13141a06, R23)
+GUARD worker/src/models.ts OK (7dd1d67d, pasca-R28)
+GUARD src/main.tsx OK (349b1e0a, pra-R30)
+GUARD src/App.tsx OK (f4f87040, pasca-R29)
+GUARD src/components/Sidebar.tsx OK (93dc64c0, pasca-R29)
+GUARD src/components/BottomNav.tsx OK (ffb390f8, pasca-R29 (BARU R29))
+GUARD src/components/Dialog.tsx OK (2ef0c818, pasca-R29 (BARU R29))
+GUARD src/lib/pwa.ts OK (b8dcc536, pasca-R29 (BARU R29))
+GUARD src/screens/CameraScreen.tsx OK (72db4c44, pasca-R29)
+GUARD src/screens/ListsScreen.tsx OK (e393a11c, pasca-R29)
+GUARD src/screens/ReviewScreen.tsx OK (2ab5c5d0, pasca-R29)
+GUARD src/screens/SettingsScreen.tsx OK (f5166959, pasca-R29)
+GUARD src/lib/api.ts OK (83f38004, pasca-R23)
+GUARD src/lib/copyclip.ts OK (cafa7830, pasca-R23)
+GUARD src/lib/audiostudio.ts OK (bda8c6d1, R20-R22)
+GUARD src/lib/types.ts OK (7a29692e, R22)
+GUARD src/lib/cutout.ts OK (a58becbb, pasca-R24-B2)
+GUARD src/lib/denoise.ts OK (d3e236a9, pasca-R25)
+GUARD src/lib/ocr.ts OK (d84ef61b, R26 (mesin OCR - tak disentuh R30))
+GUARD src/lib/semantic.ts OK (bbe85f0f, pasca-R28)
+GUARD src/lib/db.ts OK (84172009, basis IDB utama v3 - tak disentuh R30)
+GUARD src/lib/blobstore.ts OK (fda33d09, pra-R30)
+GUARD src/lib/sync.ts OK (50ea9677, pra-R30)
+GUARD src/lib/photos.ts OK (9f9326b0, pra-R30)
+GUARD LOLOS (25 berkas basis v2.27 pasca-R29 utuh)
+
+== jalankan patcher r30_patch.mjs (verifikasi penuh + backup + rollback) ==
+========================================================================
+R30 PATCHER - Korpus Teks OCR (teks foto jadi bisa dicari, target v2.28)
+========================================================================
+Gerbang side file LOLOS (5 berkas payload utuh, sha OK)
+========================================================================
+[1] GERBANG PRA-STATE
+  GUARD worker/src/index.ts        OK (d9075cbd, pasca-R24-B1)
+  GUARD worker/src/photocopy.ts    OK (13141a06, R23)
+  GUARD worker/src/models.ts       OK (7dd1d67d, pasca-R28)
+  GUARD src/main.tsx               OK (349b1e0a, pra-R30)
+  GUARD src/App.tsx                OK (f4f87040, pasca-R29)
+  GUARD src/components/Sidebar.tsx OK (93dc64c0, pasca-R29)
+  GUARD src/components/BottomNav.tsx OK (ffb390f8, pasca-R29 (BARU R29))
+  GUARD src/components/Dialog.tsx  OK (2ef0c818, pasca-R29 (BARU R29))
+  GUARD src/lib/pwa.ts             OK (b8dcc536, pasca-R29 (BARU R29))
+  GUARD src/screens/CameraScreen.tsx OK (72db4c44, pasca-R29)
+  GUARD src/screens/ListsScreen.tsx OK (e393a11c, pasca-R29)
+  GUARD src/screens/ReviewScreen.tsx OK (2ab5c5d0, pasca-R29)
+  GUARD src/screens/SettingsScreen.tsx OK (f5166959, pasca-R29)
+  GUARD src/lib/api.ts             OK (83f38004, pasca-R23)
+  GUARD src/lib/copyclip.ts        OK (cafa7830, pasca-R23)
+  GUARD src/lib/audiostudio.ts     OK (bda8c6d1, R20-R22)
+  GUARD src/lib/types.ts           OK (7a29692e, R22)
+  GUARD src/lib/cutout.ts          OK (a58becbb, pasca-R24-B2)
+  GUARD src/lib/denoise.ts         OK (d3e236a9, pasca-R25)
+  GUARD src/lib/ocr.ts             OK (d84ef61b, R26 (mesin OCR - tak disentuh R30))
+  GUARD src/lib/semantic.ts        OK (bbe85f0f, pasca-R28)
+  GUARD src/lib/db.ts              OK (84172009, basis IDB utama v3 - tak disentuh R30)
+  GUARD src/lib/blobstore.ts       OK (fda33d09, pra-R30)
+  GUARD src/lib/sync.ts            OK (50ea9677, pra-R30)
+  GUARD src/lib/photos.ts          OK (9f9326b0, pra-R30)
+  src/lib/ocrcorpus.ts          : hilang
+  src/screens/GalleryScreen.tsx : basis
+  src/lib/search.ts             : basis
+  src/lib/settings.ts           : basis
+  src/styles/app.css            : basis
+Pra-state LOLOS
+========================================================================
+[2] PASANG 5 BERKAS (R30 murni klien - worker & D1 tidak disentuh)
+  src/lib/ocrcorpus.ts (BARU) -> R30 (berkas baru)
+  src/screens/GalleryScreen.tsx -> R30 (cadangan .r30)
+  src/lib/search.ts -> R30 (cadangan .r30)
+  src/lib/settings.ts -> R30 (cadangan .r30)
+  src/styles/app.css -> R30 (cadangan .r30)
+  src/lib/ocrcorpus.ts (BARU) terpasang: hash OK (3287ccb9)
+  src/screens/GalleryScreen.tsx terpasang: hash OK (a1892a39)
+  src/lib/search.ts terpasang: hash OK (abb40ea5)
+  src/lib/settings.ts terpasang: hash OK (e87e4c73)
+  src/styles/app.css terpasang: hash OK (76b8dffd)
+========================================================================
+[3] BUILD
+  npm run build GAGAL: exit null (log r30-build.log)
+  rollback 5 berkas dari cadangan .r30:
+    hapus src/lib/ocrcorpus.ts (berkas baru R30, tak ada versi lama)
+    pulih src/screens/GalleryScreen.tsx -> 0aa08142
+    pulih src/lib/search.ts -> 4e066110
+    pulih src/lib/settings.ts -> 00c5b777
+    pulih src/styles/app.css -> ceb270a1
+GAGAL jujur: build gagal - berkas sudah di-rollback, jalankan ulang setelah kendala beres
+Laporan: /opt/fcam-rebuilt/scripts/r30/r30-patch-report.txt
+
+BLOK-R30 v2b: patcher berhenti jujur (exit 1) - tidak ada yang setengah jadi.
+Kirim: scripts/r30/r30-blok-report.txt + scripts/r30/r30-patch-report.txt

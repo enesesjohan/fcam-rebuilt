@@ -1,0 +1,742 @@
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from 'react';
+import { BarChart3, Camera, Cloud, CloudOff, Crop, Focus, Grid3x3, Image as ImageIcon, MapPin, Radio, RefreshCw, RotateCcw, Ruler, Settings as Cog, SlidersHorizontal, Stamp, SwitchCamera, Timer, Users, X, Zap, ZapOff } from 'lucide-react';
+import { useCamera, type ApplyResult, type ProKey } from '../camera/useCamera';
+import { ASPECT_LABEL, expoVerdict, GRID_LABEL, levelColor, processFrame, PRO_PRESETS, TIMER_OPTS, verdictToast, type FrameStats } from '../camera/promode';
+import { getThumb, listPhotos, putPhoto } from '../lib/db';
+import { useDb, useObjectUrl, useOnline } from '../lib/hooks';
+import { saveDraft } from '../lib/photos';
+import { getSyncStatus, subscribeSync } from '../lib/sync';
+import { toast } from '../lib/toast';
+import { api, ApiError } from '../lib/api';
+import { loadDevice } from '../lib/settings';
+import { useAppName } from '../lib/branding';
+import type { Account, GpsFix } from '../lib/types';
+import type { AspectOpt, GridOpt, ProPresetValues, Settings } from '../lib/settings';
+
+interface P { account: Account; settings: Settings; setSettings: (p: Partial<Settings>) => void; go: (s: any, id?: string) => void }
+
+const MSG: Record<string, [string, string]> = {
+  denied: ['Izin kamera ditolak', 'Buka pengaturan situs di Chrome (ikon gembok di address bar) → Izin → Kamera → Izinkan, lalu coba lagi.'],
+  unavailable: ['Kamera tidak ditemukan', 'Perangkat ini tidak memiliki kamera yang dapat diakses oleh browser.'],
+  busy: ['Kamera sedang dipakai', 'Tutup aplikasi lain yang memakai kamera, lalu coba lagi.'],
+  unsupported: ['Browser tidak mendukung kamera', 'Kamera memerlukan koneksi HTTPS dan browser modern seperti Chrome terbaru.'],
+  error: ['Kamera gagal dimulai', 'Coba muat ulang aplikasi atau mulai ulang browser.'],
+};
+
+const fmtMs = (ms: number) => {
+  const s = Math.floor(ms / 1000);
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+};
+
+const GRID_CYCLE: GridOpt[] = ['off', 'thirds', 'golden', 'center', 'level'];
+const RESULT_LABEL: Record<ApplyResult, string> = {
+  applied: 'diterapkan',
+  rejected: 'DITOLAK perangkat',
+  unsupported: 'tidak didukung',
+};
+
+export function CameraScreen({ account, settings, setSettings, go }: P) {
+  const appName = useAppName();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const cam = useCamera(videoRef, settings.facing);
+  const [flash, setFlash] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const posterRef = useRef<Blob | null>(null);
+  const [remoteOn, setRemoteOn] = useState(false);
+  const online = useOnline();
+  const sync = useSyncExternalStore(subscribeSync, getSyncStatus);
+  const dev = loadDevice();
+  const pro = settings.pro;
+
+  const proRef = useRef(pro); proRef.current = pro;
+
+  const pinchRef = useRef<{ baseDist: number; baseZoom: number } | null>(null);
+  const lastZoomApply = useRef(0);
+  const [focusRing, setFocusRing] = useState<{ x: number; y: number; id: number } | null>(null);
+  const lastTap = useRef(0);
+
+  // ---- Rilis 18: Mode PRO ----
+  const [proOpen, setProOpen] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const cdRef = useRef(0);
+  const cdTimer = useRef(0);
+  const [proResult, setProResult] = useState<Partial<Record<ProKey, ApplyResult>>>({});
+  const [proSlide, setProSlide] = useState<{ ev: number | null; iso: number | null; wbK: number | null; focusDist: number | null }>({ ev: null, iso: null, wbK: null, focusDist: null });
+  const slideTimers = useRef<Record<string, number>>({});
+  const [tilt, setTilt] = useState<number | null>(null);
+  const [tiltKnown, setTiltKnown] = useState(false);
+  const [geoState, setGeoState] = useState<'off' | 'seek' | 'ok' | 'denied' | 'error'>('off');
+  const geoRef = useRef<GpsFix | null>(null);
+  const histRef = useRef<HTMLCanvasElement | null>(null);
+  const peakRef = useRef<HTMLCanvasElement | null>(null);
+  const statsRef = useRef<FrameStats | null>(null);
+  const appliedRef = useRef(false);
+
+  const photos = useDb(() => listPhotos(account.id), [account.id], []);
+  const last = photos.find((p) => p.state !== 'delete_pending');
+  const drafts = photos.filter((p) => p.state === 'needs_review');
+  const pending = photos.filter((p) => ['ready_to_upload', 'uploading', 'upload_failed', 'quota_blocked'].includes(p.state)).length;
+  const failed = photos.some((p) => p.state === 'upload_failed' || p.state === 'quota_blocked');
+  const thumb = useDb(async () => (last ? (await getThumb(last.id)) ?? null : null), [last?.id], null as Blob | null);
+  const thumbUrl = useObjectUrl(thumb);
+  const lastNamed = photos.find((p) => p.childName);
+
+  const upPct = sync.upload && sync.upload.total > 0 ? Math.min(100, Math.floor((sync.upload.loaded / sync.upload.total) * 100)) : 0;
+
+  const setPro = (p: Partial<typeof pro>) => setSettings({ pro: { ...proRef.current, ...p } });
+
+  async function warnStorage() {
+    try {
+      const est = await navigator.storage?.estimate?.();
+      if (est?.usage != null && est.quota != null && est.quota > 0 && est.usage / est.quota > 0.9) {
+        toast('Penyimpanan perangkat hampir penuh — hasil berikutnya berisiko gagal tersimpan.', 'err', 5000);
+      }
+    } catch { /* abaikan */ }
+  }
+
+  async function doShoot() {
+    if (busy || cam.status !== 'live') return;
+    await warnStorage();
+    setBusy(true);
+    try {
+      const blob = await cam.capture({ aspect: proRef.current.aspect, watermark: proRef.current.wmOn ? proRef.current.watermark : '' });
+      const rec = await saveDraft(account.id, blob, settings.activityName);
+      // Tanda lokasi (khusus perangkat ini, tidak diunggah ke cloud).
+      const fix = geoRef.current;
+      if (proRef.current.geo && fix && Date.now() - fix.at < 120_000) {
+        await putPhoto({ ...rec, gps: { lat: fix.lat, lon: fix.lon, acc: fix.acc, at: fix.at } }).catch(() => {});
+      }
+      setFlash((n) => n + 1);
+      navigator.vibrate?.(15);
+      if (proRef.current.expo) {
+        const warn = verdictToast(expoVerdict(statsRef.current));
+        toast(warn ?? 'Foto diamankan di perangkat', warn ? 'info' : 'ok', warn ? 4600 : 1200);
+      } else {
+        toast('Foto diamankan di perangkat', 'ok', 1200);
+      }
+      go('review', rec.id);
+    } catch (e: any) {
+      toast(`Foto TIDAK tersimpan. ${e?.message ?? ''}`, 'err', 6000);
+    } finally { setBusy(false); }
+  }
+
+  function cancelCountdown() {
+    window.clearInterval(cdTimer.current);
+    cdRef.current = 0;
+    setCountdown(null);
+  }
+
+  function beginCountdown(n: number) {
+    cancelCountdown();
+    cdRef.current = n;
+    setCountdown(n);
+    navigator.vibrate?.(25);
+    cdTimer.current = window.setInterval(() => {
+      cdRef.current -= 1;
+      if (cdRef.current <= 0) {
+        window.clearInterval(cdTimer.current);
+        setCountdown(null);
+        void doShoot();
+      } else {
+        setCountdown(cdRef.current);
+        navigator.vibrate?.(15);
+      }
+    }, 1000);
+  }
+
+  function fireShutter() {
+    if (cam.mode === 'video') return; // diatur tombol rana video
+    if (proRef.current.timer > 0 && countdown == null) { beginCountdown(proRef.current.timer); return; }
+    void doShoot();
+  }
+
+  async function startVideo() {
+    if (busy || cam.status !== 'live' || cam.recording) return;
+    await warnStorage();
+    setBusy(true);
+    try {
+      const poster = await cam.capturePoster();
+      if (!cam.startRec()) throw new Error('Perekaman tidak dapat dimulai di browser ini.');
+      posterRef.current = poster;
+      navigator.vibrate?.(10);
+    } catch (e: any) {
+      toast(`Video TIDAK merekam. ${e?.message ?? ''}`, 'err', 6000);
+    } finally { setBusy(false); }
+  }
+
+  async function stopVideo() {
+    if (busy || !cam.recording) return;
+    setBusy(true);
+    try {
+      const blob = await cam.stopRec();
+      if (!blob.size) { toast('Rekaman kosong — tidak disimpan.', 'err'); return; }
+      const rec = await saveDraft(account.id, blob, settings.activityName, 'video', posterRef.current ?? undefined);
+      setFlash((n) => n + 1);
+      toast('Video diamankan di perangkat', 'ok', 1200);
+      go('review', rec.id);
+    } catch (e: any) {
+      toast(`Video TIDAK tersimpan. ${e?.message ?? ''}`, 'err', 6000);
+    } finally { setBusy(false); }
+  }
+
+  /** AMBIL FRAME SAAT MEREKAM: momen tertangkap sebagai foto, diberi nama setelahnya. */
+  async function grabNow() {
+    if (busy || !cam.recording) return;
+    try {
+      const blob = await cam.grabFrame({ aspect: proRef.current.aspect, watermark: proRef.current.wmOn ? proRef.current.watermark : '' });
+      await saveDraft(account.id, blob, settings.activityName, 'photo');
+      navigator.vibrate?.(15);
+      toast('Frame momen tersimpan sebagai foto — beri nama setelah selesai merekam', 'ok', 2600);
+    } catch (e: any) {
+      toast(`Frame gagal diambil. ${e?.message ?? ''}`, 'err', 4000);
+    }
+  }
+
+  // ---- Mode Remote ----
+  const busyRef = useRef(false); busyRef.current = busy;
+  const recRef = useRef(false); recRef.current = cam.recording;
+  const liveRef = useRef(false); liveRef.current = cam.status === 'live';
+  const shootRef = useRef(fireShutter); shootRef.current = fireShutter;
+
+  useEffect(() => {
+    if (!remoteOn || !online) return;
+    let alive = true;
+    const tick = async () => {
+      if (!alive || busyRef.current || recRef.current || document.hidden || !liveRef.current) return;
+      try {
+        const r = await api.shutterPending();
+        if (alive && r.pending && !busyRef.current && !recRef.current) {
+          navigator.vibrate?.(30);
+          void shootRef.current();
+        }
+      } catch (e: any) {
+        if (e instanceof ApiError && e.status === 401) {
+          setRemoteOn(false);
+          toast('Sesi berakhir — mode Remote dimatikan.', 'err');
+        }
+      }
+    };
+    void tick();
+    const t = setInterval(tick, 1200);
+    return () => { alive = false; clearInterval(t); };
+  }, [remoteOn, online]);
+
+  async function fireRemote() {
+    try { await api.shutter(); toast('Perintah jepret terkirim — HP dalam mode Remote akan memotret.', 'ok', 2500); }
+    catch (e: any) { toast(e?.message ?? 'Gagal mengirim perintah.', 'err'); }
+  }
+
+  // ---- Loop histogram + focus peaking (menggambar langsung ke kanvas, tanpa re-render) ----
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const v = videoRef.current;
+      if (!v || document.hidden) return;
+      const p = proRef.current;
+      const wantHist = p.histogram;
+      const wantPeak = p.peaking && !recRef.current; // berhenti saat merekam demi kelancaran video
+      if (!wantHist && !wantPeak && !p.expo) return;
+      const stats = processFrame(v, wantHist ? histRef.current : null, wantPeak ? peakRef.current : null);
+      if (stats) statsRef.current = stats;
+    }, 260);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // ---- Waterpas: sensor kemiringan (best-effort; iPhone butuh izin) ----
+  useEffect(() => {
+    if (pro.grid !== 'level') return;
+    let got = false;
+    const h = (e: DeviceOrientationEvent) => {
+      if (e.beta == null && e.gamma == null) return;
+      got = true;
+      setTiltKnown(true);
+      const landscape = !matchMedia('(orientation: portrait)').matches;
+      let t = landscape ? (e.beta ?? 0) : (e.gamma ?? 0);
+      if (t > 90) t = 180 - t;
+      if (t < -90) t = -180 - t;
+      setTilt(t);
+    };
+    addEventListener('deviceorientation', h);
+    const to = window.setTimeout(() => { if (!got) setTiltKnown(false); }, 1600);
+    return () => { removeEventListener('deviceorientation', h); window.clearTimeout(to); };
+  }, [pro.grid]);
+
+  // ---- Tanda lokasi (GPS) ----
+  useEffect(() => {
+    if (!pro.geo) { geoRef.current = null; setGeoState('off'); return; }
+    if (!('geolocation' in navigator)) {
+      setGeoState('error');
+      toast('Perangkat ini tidak mendukung pembacaan lokasi.', 'err', 4000);
+      setSettings({ pro: { ...proRef.current, geo: false } });
+      return;
+    }
+    setGeoState('seek');
+    const w = navigator.geolocation.watchPosition(
+      (p) => {
+        geoRef.current = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy, at: p.timestamp };
+        setGeoState('ok');
+      },
+      (e) => {
+        if (e.code === e.PERMISSION_DENIED) {
+          setGeoState('denied');
+          toast('Izin lokasi ditolak — tanda lokasi dimatikan. Aktifkan izin lokasi untuk situs ini bila ingin memakainya.', 'err', 5200);
+          setSettings({ pro: { ...proRef.current, geo: false } });
+        } else {
+          setGeoState('error');
+          toast('Lokasi belum terbaca (dalam ruangan sering begini) — foto tetap bisa diambil tanpa tanda lokasi.', 'info', 4600);
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(w);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pro.geo]);
+
+  // ---- Terapkan ulang EV/ISO/WB tersimpan setiap kali kamera (re)dimulai ----
+  useEffect(() => {
+    if (cam.status !== 'live' || !cam.caps) { appliedRef.current = false; return; }
+    if (appliedRef.current) return;
+    appliedRef.current = true;
+    const p = proRef.current;
+    if (p.ev != null) void cam.applyPro('ev', p.ev);
+    if (p.iso != null) void cam.applyPro('iso', p.iso);
+    if (p.wbK != null) void cam.applyPro('wb', p.wbK);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cam.status, cam.caps]);
+
+  useEffect(() => () => { window.clearInterval(cdTimer.current); }, []);
+
+  // ---- Kendali PRO ----
+  async function applyProCtl(key: ProKey, value: number | null) {
+    const r = await cam.applyPro(key, value);
+    setProResult((s) => ({ ...s, [key]: r }));
+    if (r === 'unsupported' && value != null) {
+      toast('Perangkat ini tidak mendukung kendali tersebut (umum di iPhone/iOS) — dipulihkan ke otomatis.', 'info', 3600);
+    }
+    // Bila perangkat MENOLAK nilai manual, pulihkan ke otomatis agar label tidak berbohong.
+    if (r === 'rejected' && value != null) void cam.applyPro(key, null);
+    if (key === 'ev') setPro({ ev: r === 'applied' ? value : null });
+    if (key === 'iso') setPro({ iso: r === 'applied' ? value : null });
+    if (key === 'wb') setPro({ wbK: r === 'applied' ? value : null });
+  }
+
+  function slidePro(key: 'ev' | 'iso' | 'wbK' | 'focusDist', v: number) {
+    setProSlide((s) => ({ ...s, [key]: v }));
+    window.clearTimeout(slideTimers.current[key]);
+    slideTimers.current[key] = window.setTimeout(() => {
+      if (key === 'focusDist') void applyProCtl('focus', v);
+      else void applyProCtl(key === 'wbK' ? 'wb' : key, v);
+    }, 420);
+  }
+
+  async function resetProAll() {
+    await cam.resetPro();
+    setPro({ ev: null, iso: null, wbK: null });
+    setProResult({});
+    setProSlide((s) => ({ ...s, focusDist: null }));
+    toast('EV/ISO/WB/Fokus dikembalikan ke otomatis (best-effort perangkat).', 'ok', 2600);
+  }
+
+  async function selectGrid(g: GridOpt) {
+    if (g === 'level' && !tiltKnown) {
+      try {
+        const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> };
+        if (typeof DOE?.requestPermission === 'function') {
+          const r = await DOE.requestPermission();
+          if (r !== 'granted') toast('Izin sensor kemiringan tidak diberikan — waterpas tampil tanpa data kemiringan.', 'info', 3200);
+        }
+      } catch { /* abaikan */ }
+    }
+    setPro({ grid: g });
+  }
+
+  function applyPresetValues(id: string, v: ProPresetValues) {
+    const cur = proRef.current;
+    setPro({ ...v, preset: id });
+    // Kendali yang tidak dipakai preset → kembalikan ke otomatis (jujur, terverifikasi).
+    if (v.ev == null && cur.ev != null) void applyProCtl('ev', null);
+    if (v.iso == null && cur.iso != null) void applyProCtl('iso', null);
+    if (v.wbK == null && cur.wbK != null) void applyProCtl('wb', null);
+  }
+
+  function saveCustomPreset() {
+    const { grid, timer, aspect, histogram, peaking, expo, ev, iso, wbK } = proRef.current;
+    setPro({ custom: { grid, timer, aspect, histogram, peaking, expo, ev, iso, wbK }, preset: 'kustom' });
+    toast('Pengaturan saat ini disimpan sebagai preset Kustom.', 'ok', 2200);
+  }
+
+  // ---- Zoom (cubit) & fokus (ketuk) ----
+  const pinchDist = (e: ReactTouchEvent<HTMLDivElement>): number => {
+    if (e.touches.length < 2) return 0;
+    const a = e.touches[0], b = e.touches[1];
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  };
+
+  function onPinchStart(e: ReactTouchEvent<HTMLDivElement>) {
+    if (e.touches.length === 2 && cam.zoomRange) {
+      pinchRef.current = { baseDist: pinchDist(e) || 1, baseZoom: cam.zoom };
+    }
+  }
+  function onPinchMove(e: ReactTouchEvent<HTMLDivElement>) {
+    const p = pinchRef.current;
+    if (!p || !cam.zoomRange || e.touches.length < 2) return;
+    const d = pinchDist(e);
+    if (!d) return;
+    const target = Math.min(cam.zoomRange.max, Math.max(cam.zoomRange.min, p.baseZoom * (d / p.baseDist)));
+    const now = performance.now();
+    if (now - lastZoomApply.current > 90) {
+      lastZoomApply.current = now;
+      void cam.applyZoom(target);
+    }
+  }
+  function onPinchEnd(e: ReactTouchEvent<HTMLDivElement>) {
+    if (e.touches.length < 2) pinchRef.current = null;
+  }
+
+  function onPreviewTap(e: ReactMouseEvent<HTMLDivElement>) {
+    if (countdown != null) { cancelCountdown(); return; }
+    if (e.target !== videoRef.current) return;
+    const nowT = Date.now();
+    const dbl = nowT - lastTap.current < 300;
+    lastTap.current = nowT;
+    if (dbl && cam.zoomRange) { void cam.applyZoom(cam.zoomRange.min); return; }
+    if (!cam.focusOk) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setFocusRing({ x: e.clientX - rect.left, y: e.clientY - rect.top, id: nowT });
+    void cam.focusNow();
+  }
+
+  const SyncIcon = !online ? CloudOff : Cloud;
+  const m = MSG[cam.status];
+  const chipText = !online ? 'Offline' : sync.upload ? `Mengunggah ${upPct}%` : sync.running ? 'Sinkron…' : pending ? `${pending} antre` : 'Aman';
+  const chipCls = !online ? 'warn' : sync.upload || sync.running ? 'sel' : failed ? 'err' : 'ok';
+  const zoomLabel = cam.zoomRange && cam.zoom > cam.zoomRange.min + cam.zoomRange.step / 2
+    ? `${(cam.zoom / cam.zoomRange.min).toFixed(1)}×` : null;
+  const caps = cam.caps;
+  const activePreset = PRO_PRESETS.find((p) => p.id === pro.preset);
+  const geoLabel = !pro.geo ? '' : geoState === 'ok' ? 'GPS ok' : geoState === 'seek' ? 'GPS mencari…' : geoState === 'denied' ? 'GPS ditolak' : 'GPS gagal';
+
+  const capRow = (ok: boolean | undefined, label: string) => (
+    <span className={`chip ${ok ? 'ok' : ''}`} title={ok ? 'Didukung perangkat ini' : 'Tidak didukung / tidak dilaporkan perangkat'}>{label} {ok ? '✓' : '✗'}</span>
+  );
+
+  function openProPanel() {
+    cancelCountdown();
+    setProSlide({
+      ev: pro.ev ?? (caps?.ev ? (cam.proActual?.ev ?? caps.ev.min) : null),
+      iso: pro.iso ?? (caps?.iso ? (cam.proActual?.iso ?? caps.iso.min) : null),
+      wbK: pro.wbK ?? (caps?.wbK ? (cam.proActual?.wbK ?? caps.wbK.min) : null),
+      focusDist: cam.proActual?.focusDist ?? (caps?.focusDistance ? caps.focusDistance.min : null),
+    });
+    setProResult({});
+    setProOpen(true);
+  }
+
+  const shutterPress = () => {
+    if (cam.mode === 'video') { (cam.recording ? stopVideo : startVideo)(); return; }
+    fireShutter();
+  };
+
+  return (
+    <div className="cam">
+      <div className="bar">
+        <span className="brand"><i />{appName.toUpperCase()}</span>
+        <span className="spacer" />
+        {settings.activityName && <button className="chip sel" onClick={() => go('lists')} title="Project aktif">{settings.activityName}</button>}
+        <span className={`chip ${chipCls}`} aria-label="Status sinkronisasi">
+          <SyncIcon size={14} />{chipText}
+        </span>
+        <button className="icon-btn" onClick={() => go('settings')} aria-label="Pengaturan"><Cog size={22} /></button>
+      </div>
+
+      <div className={`preview ${pro.histogram ? 'with-hist' : ''}`} onClick={onPreviewTap} onTouchStart={onPinchStart} onTouchMove={onPinchMove} onTouchEnd={onPinchEnd} onTouchCancel={onPinchEnd}>
+        <video ref={videoRef} playsInline muted autoPlay className={cam.facing === 'user' ? 'mirror' : ''} />
+        {sync.upload && (
+          <div className="upbar-wrap" role="progressbar" aria-valuenow={upPct} aria-valuemin={0} aria-valuemax={100} aria-label="Progres unggah">
+            <div className="upbar" style={{ width: `${upPct}%` }} />
+          </div>
+        )}
+
+        {cam.status === 'live' && pro.grid !== 'off' && (pro.grid === 'level' ? (
+          <div className="levelov" aria-hidden="true">
+            <div className="levelline" style={{ transform: `rotate(${(tilt ?? 0) * -1}deg)`, borderColor: levelColor(tilt ?? 90) }} />
+            <span className="lvlbadge" style={{ color: levelColor(tilt ?? 90) }}>{tiltKnown && tilt != null ? `${Math.round(Math.abs(tilt))}°` : '--'}</span>
+            {!tiltKnown && <span className="lvlhint">data kemiringan tidak tersedia di perangkat ini</span>}
+          </div>
+        ) : (
+          <div className={`grid-ov ${pro.grid === 'golden' ? 'golden' : pro.grid === 'center' ? 'center' : ''}`} aria-hidden="true" />
+        ))}
+
+        {cam.status === 'live' && pro.aspect !== 'free' && !cam.recording && (
+          <div className="aspectov" aria-hidden="true"><div className={`aframe a${pro.aspect.replace(':', '')}`} /></div>
+        )}
+
+        <canvas ref={peakRef} className={`peakov ${pro.peaking && !cam.recording && cam.status === 'live' ? 'on' : ''}`} aria-hidden="true" />
+        {pro.histogram && cam.status === 'live' && (
+          <canvas ref={histRef} className="histchip" width={216} height={88} aria-label="Histogram luminansi langsung" />
+        )}
+
+        <div key={flash} className={`flash ${flash ? 'go' : ''}`} />
+
+        {countdown != null && (
+          <div className="cdov" role="status">
+            <span key={countdown} className="cdnum">{countdown}</span>
+            <span className="cdhint">ketuk layar untuk membatalkan</span>
+          </div>
+        )}
+
+        {zoomLabel && <div className="zoomchip" role="status">{zoomLabel}</div>}
+        {focusRing && <div key={focusRing.id} className="focusring" style={{ left: focusRing.x - 28, top: focusRing.y - 28 }} onAnimationEnd={() => setFocusRing(null)} />}
+
+        {cam.status === 'live' && (
+          <button className="prochip" onClick={(e) => { e.stopPropagation(); openProPanel(); }} aria-label="Buka panel Mode PRO" aria-expanded={proOpen}>
+            <SlidersHorizontal size={14} />PRO
+          </button>
+        )}
+
+        {cam.status === 'live' && !cam.recording && (
+          <div className="modepill" role="radiogroup" aria-label="Mode kamera">
+            <button className={cam.mode === 'photo' ? 'sel' : ''} role="radio" aria-checked={cam.mode === 'photo'} onClick={() => { cancelCountdown(); cam.setMode('photo'); }}>FOTO</button>
+            <button className={cam.mode === 'video' ? 'sel' : ''} role="radio" aria-checked={cam.mode === 'video'} onClick={() => { cancelCountdown(); cam.setMode('video'); }}>VIDEO</button>
+          </div>
+        )}
+        {cam.recording && (
+          <div className="recpill" role="status">
+            <span className="recdot" />{fmtMs(cam.recMs)} / 03:00
+          </div>
+        )}
+        {remoteOn && (
+          <div className="remotepill" role="status"><span className="livedot" />REMOTE AKTIF</div>
+        )}
+
+        <button className="btn primary remotebtn desktop-only" onClick={fireRemote}>
+          <Radio size={18} />Jepret Remote
+        </button>
+
+        {drafts.length > 0 && cam.status === 'live' && (
+          <div className="draft-banner"><button onClick={() => go('review', drafts[drafts.length - 1].id)}>{drafts.length} hasil menunggu diberi nama — lanjutkan</button></div>
+        )}
+        {settings.pendingChild && cam.status === 'live' && (
+          <div className="next-banner">
+            <span style={{ flex: 1 }}>Foto berikutnya: <b>{settings.pendingChild.name}</b>{settings.pendingChild.className ? ` · ${settings.pendingChild.className}` : ''}</span>
+            <button onClick={() => setSettings({ pendingChild: null })} aria-label="Batalkan pilihan">✕</button>
+          </div>
+        )}
+        {m && (
+          <div className="cam-msg"><h3 style={{ margin: 0 }}>{m[0]}</h3><p>{m[1]}</p>
+            <button className="btn primary" style={{ justifySelf: 'center' }} onClick={cam.retry}><RefreshCw size={18} />Coba lagi</button></div>
+        )}
+      </div>
+
+      <div className="controls">
+        <div className="side">
+          <button className="thumb-btn" style={thumbUrl ? { backgroundImage: `url(${thumbUrl})` } : undefined} onClick={() => go('gallery')} aria-label="Hasil terakhir dan galeri">
+            {!thumbUrl && <ImageIcon size={20} />}
+          </button>
+          <button className="icon-btn" onClick={() => go('lists')} aria-label="Daftar nama anak"><Users size={22} /></button>
+          {/* Remote dipindah ke KIRI (saran staf) — tombol rana kini benar-benar di tengah */}
+          <button className={`icon-btn ${remoteOn ? 'on' : ''}`} onClick={() => { const v = !remoteOn; setRemoteOn(v); toast(v ? 'Mode Remote AKTIF — perangkat lain di workspace ini dapat memicu jepretan.' : 'Mode Remote dimatikan.', v ? 'ok' : 'info', 2600); }} aria-label="Mode remote (izinkan jepret dari perangkat lain)" aria-pressed={remoteOn}><Radio size={22} /></button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+          {pro.timer > 0 && cam.mode === 'photo' && cam.status === 'live' && !cam.recording && (
+            <span className="timerchip" title="Timer aktif — ketuk untuk mematikan" onClick={() => { cancelCountdown(); setPro({ timer: 0 }); }}><Timer size={13} />{pro.timer}s</span>
+          )}
+          {cam.recording && (
+            <button className="btn grabframe" onClick={grabNow} aria-label="Ambil foto frame saat merekam">
+              <Camera size={18} />Frame
+            </button>
+          )}
+          <button
+            className={`shutter ${cam.mode === 'video' ? 'vid' : ''} ${cam.recording ? 'rec' : ''}`}
+            onClick={shutterPress}
+            disabled={cam.status !== 'live' || busy || countdown != null}
+            aria-label={cam.recording ? 'Hentikan perekaman' : cam.mode === 'video' ? 'Mulai merekam video (maks 3 menit)' : pro.timer > 0 ? `Ambil foto dengan timer ${pro.timer} detik` : 'Ambil foto'}
+          />
+        </div>
+        <div className="side r">
+          {cam.torchOk && <button className={`icon-btn ${cam.torchOn ? 'on' : ''}`} onClick={cam.toggleTorch} aria-label="Lampu">{cam.torchOn ? <Zap size={22} /> : <ZapOff size={22} />}</button>}
+          <button className={`icon-btn ${pro.grid !== 'off' ? 'on' : ''}`} onClick={() => { const i = GRID_CYCLE.indexOf(pro.grid); void selectGrid(GRID_CYCLE[(i + 1) % GRID_CYCLE.length]); }} aria-label={`Gaya grid: ${GRID_LABEL[pro.grid]} (ketuk untuk ganti)`} title={`Grid: ${GRID_LABEL[pro.grid]}`}><Grid3x3 size={22} /></button>
+          <button className="icon-btn" onClick={cam.switchFacing} disabled={cam.recording} aria-label="Ganti kamera"><SwitchCamera size={22} /></button>
+        </div>
+      </div>
+
+      <div className="infobar">
+        <span>{lastNamed ? <>Terakhir: <b>{lastNamed.childName}</b></> : 'Ambil foto, lalu beri nama anak'}</span>
+        <span className="spacer" />
+        <span>{cam.status === 'live'
+          ? `Kamera ${cam.facing === 'user' ? 'depan' : 'belakang'}${cam.info ? ` · ${cam.info}` : ''}${cam.mode === 'video' ? ' · VIDEO' : ''}${remoteOn ? ' · REMOTE' : ''}${geoLabel ? ` · ${geoLabel}` : ''}${dev.label ? ` · ${dev.label}` : ''}`
+          : cam.status === 'starting' ? 'Memulai kamera…' : 'Kamera nonaktif'}</span>
+      </div>
+
+      {proOpen && (
+        <div className="modal" onClick={(e) => { if (e.target === e.currentTarget) setProOpen(false); }}>
+          <div className="sheet prosheet" role="dialog" aria-label="Panel Mode PRO">
+            <div className="prohead">
+              <h2><SlidersHorizontal size={18} /> Mode PRO</h2>
+              <button className="icon-btn" onClick={() => setProOpen(false)} aria-label="Tutup panel"><X size={20} /></button>
+            </div>
+
+            <div className="fs-section">Kemampuan perangkat ini</div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {caps
+                ? <>
+                  {capRow(!!caps.ev, 'EV')}
+                  {capRow(!!caps.iso, 'ISO')}
+                  {capRow(!!caps.wbK, 'White balance')}
+                  {capRow(caps.focusDistance != null && caps.focusModes.includes('manual'), 'Fokus manual')}
+                  {capRow(caps.focusModes.includes('single-shot'), 'Ketuk-fokus')}
+                  {capRow(!!caps.zoom, 'Zoom')}
+                  {capRow(caps.torch, 'Lampu')}
+                </>
+                : <span className="hint">Membaca kemampuan perangkat…</span>}
+            </div>
+            {caps && !caps.ev && !caps.iso && !caps.wbK && !caps.focusDistance && (
+              <p className="hint" style={{ marginTop: 8 }}>Perangkat ini tidak melaporkan kendali lanjutan (umum pada iPhone/iOS). Panel tetap membuka fitur bingkai (grid, timer, rasio, histogram, peaking) yang bekerja di semua perangkat.</p>
+            )}
+
+            <div className="fs-section">Preset adegan</div>
+            <div className="row wrap" style={{ gap: 6 }}>
+              {PRO_PRESETS.map((p) => (
+                <button key={p.id} className={`chip ${pro.preset === p.id ? 'sel' : ''}`} onClick={() => applyPresetValues(p.id, p.values)} title={p.hint}>{p.name}</button>
+              ))}
+              {pro.custom && <button className={`chip ${pro.preset === 'kustom' ? 'sel' : ''}`} onClick={() => applyPresetValues('kustom', pro.custom!)}>Kustom</button>}
+              <button className="chip" onClick={saveCustomPreset} title="Simpan pengaturan saat ini sebagai preset Kustom">+ Simpan kustom</button>
+            </div>
+            {activePreset && <p className="hint" style={{ marginTop: 6 }}>{activePreset.name}: {activePreset.hint}.</p>}
+
+            <div className="fs-section">Bingkai</div>
+            <div className="field">
+              <label><Grid3x3 size={13} /> Gaya grid</label>
+              <div className="seg" role="radiogroup" aria-label="Gaya grid">
+                {GRID_CYCLE.map((g) => (
+                  <button key={g} className={pro.grid === g ? 'sel' : ''} role="radio" aria-checked={pro.grid === g} onClick={() => void selectGrid(g)}>
+                    {g === 'off' ? 'Mati' : g === 'thirds' ? 'Thirds' : g === 'golden' ? 'Golden' : g === 'center' ? 'Silang' : 'Waterpas'}
+                  </button>
+                ))}
+              </div>
+              <p className="hint">{pro.grid === 'level' ? 'Garis horizontal mengikuti kemiringan HP; hijau berarti sudah lurus.' : 'Panduan komposisi di atas pratinjau — tidak ikut tersimpan di foto.'}</p>
+            </div>
+
+            <div className="field">
+              <label><Timer size={13} /> Timer</label>
+              <div className="seg" role="radiogroup" aria-label="Timer">
+                {TIMER_OPTS.map((t) => (
+                  <button key={t} className={pro.timer === t ? 'sel' : ''} role="radio" aria-checked={pro.timer === t} onClick={() => setPro({ timer: t })}>{t === 0 ? 'Mati' : `${t} dtk`}</button>
+                ))}
+              </div>
+              <p className="hint">Hitung mundur saat tombol rana foto ditekan; ketuk layar untuk membatalkan.</p>
+            </div>
+
+            <div className="field">
+              <label><Crop size={13} /> Rasio foto</label>
+              <div className="seg" role="radiogroup" aria-label="Rasio foto">
+                {(['free', '4:3', '16:9', '1:1'] as AspectOpt[]).map((a) => (
+                  <button key={a} className={pro.aspect === a ? 'sel' : ''} role="radio" aria-checked={pro.aspect === a} onClick={() => setPro({ aspect: a })}>{ASPECT_LABEL[a]}</button>
+                ))}
+              </div>
+              <p className="hint">Bingkai panduan di pratinjau + pemotongan tepat pada hasil FOTO. Video tetap merekam penuh.</p>
+            </div>
+
+            <div className="fs-section">Pemantauan</div>
+            <div className="prorow">
+              <div className="prolabel"><BarChart3 size={15} /> Histogram langsung</div>
+              <div className="seg" role="radiogroup" aria-label="Histogram">
+                <button className={!pro.histogram ? 'sel' : ''} onClick={() => setPro({ histogram: false })}>Mati</button>
+                <button className={pro.histogram ? 'sel' : ''} onClick={() => setPro({ histogram: true })}>Nyala</button>
+              </div>
+              <p className="hint">Kurva terang-gelap di pojok kiri atas — waspadai tumpukan di tepi (gelap/terang gosong).</p>
+            </div>
+            <div className="prorow">
+              <div className="prolabel"><Focus size={15} /> Focus peaking</div>
+              <div className="seg" role="radiogroup" aria-label="Focus peaking">
+                <button className={!pro.peaking ? 'sel' : ''} onClick={() => setPro({ peaking: false })}>Mati</button>
+                <button className={pro.peaking ? 'sel' : ''} onClick={() => setPro({ peaking: true })}>Nyala</button>
+              </div>
+              <p className="hint">Area tajam disorot warna amber. Otomatis berhenti saat merekam demi kelancaran video.</p>
+            </div>
+            <div className="prorow">
+              <div className="prolabel"><Ruler size={15} /> Verifikasi eksposur</div>
+              <div className="seg" role="radiogroup" aria-label="Verifikasi eksposur">
+                <button className={!pro.expo ? 'sel' : ''} onClick={() => setPro({ expo: false })}>Mati</button>
+                <button className={pro.expo ? 'sel' : ''} onClick={() => setPro({ expo: true })}>Nyala</button>
+              </div>
+              <p className="hint">Peringatan jujur setelah jepret bila hasil tampak sangat gelap / terang / kabur. Foto tetap tersimpan.</p>
+            </div>
+
+            <div className="fs-section">Tanda pada foto</div>
+            <div className="prorow">
+              <div className="prolabel"><MapPin size={15} /> Tanda lokasi (GPS)</div>
+              <div className="seg" role="radiogroup" aria-label="Tanda lokasi">
+                <button className={!pro.geo ? 'sel' : ''} onClick={() => setPro({ geo: false })}>Mati</button>
+                <button className={pro.geo ? 'sel' : ''} onClick={() => setPro({ geo: true })}>Nyala</button>
+              </div>
+              <p className="hint">Menempel koordinat pada catatan foto <b>di perangkat ini saja</b> (butuh izin lokasi; tidak mengunggah lokasi ke cloud).</p>
+            </div>
+            <div className="prorow">
+              <div className="prolabel"><Stamp size={15} /> Watermark</div>
+              <div className="seg" role="radiogroup" aria-label="Watermark">
+                <button className={!pro.wmOn ? 'sel' : ''} onClick={() => setPro({ wmOn: false })}>Mati</button>
+                <button className={pro.wmOn ? 'sel' : ''} onClick={() => setPro({ wmOn: true })}>Nyala</button>
+              </div>
+            </div>
+            {pro.wmOn && (
+              <div className="field" style={{ marginTop: 8 }}>
+                <label>Teks watermark (maks 40 karakter)</label>
+                <input className="input" value={pro.watermark} maxLength={40} placeholder="mis. Sekolah Lensa · PA 2026" onChange={(e) => setPro({ watermark: e.target.value })} />
+                <p className="hint">Digambar halus di pojok kanan bawah setiap FOTO (tidak pada video; tidak pada foto yang sudah ada).</p>
+              </div>
+            )}
+
+            {(!!caps?.ev || !!caps?.iso || !!caps?.wbK || (caps?.focusDistance != null && caps.focusModes.includes('manual'))) && (
+              <>
+                <div className="fs-section">Kendali kamera (best-effort perangkat)</div>
+                <p className="hint" style={{ marginTop: 0 }}>Setiap perubahan diverifikasi ulang dari perangkat. Bila label menulis "DITOLAK", perangkat menolak nilainya dan kembali ke otomatis — itu kejujuran perangkat, bukan galat aplikasi.</p>
+
+                {!!caps?.ev && (
+                  <div className="prorow">
+                    <div className="prolabel">Eksposur (EV) <span className={`prores ${proResult.ev}`}>{proResult.ev ? RESULT_LABEL[proResult.ev] : pro.ev == null ? 'otomatis' : `tersimpan ${pro.ev}`}</span></div>
+                    <div className="proctl">
+                      <input type="range" min={caps.ev.min} max={caps.ev.max} step={caps.ev.step} value={proSlide.ev ?? caps.ev.min}
+                        onChange={(e) => slidePro('ev', Number(e.target.value))} aria-label="Eksposur EV" />
+                      <button className="chip" onClick={() => { setProSlide((s) => ({ ...s, ev: null })); void applyProCtl('ev', null); }}>Auto</button>
+                    </div>
+                  </div>
+                )}
+                {!!caps?.iso && (
+                  <div className="prorow">
+                    <div className="prolabel">ISO <span className={`prores ${proResult.iso}`}>{proResult.iso ? RESULT_LABEL[proResult.iso] : pro.iso == null ? 'otomatis' : `tersimpan ${pro.iso}`}</span></div>
+                    <div className="proctl">
+                      <input type="range" min={caps.iso.min} max={caps.iso.max} step={caps.iso.step} value={proSlide.iso ?? caps.iso.min}
+                        onChange={(e) => slidePro('iso', Number(e.target.value))} aria-label="ISO" />
+                      <button className="chip" onClick={() => { setProSlide((s) => ({ ...s, iso: null })); void applyProCtl('iso', null); }}>Auto</button>
+                    </div>
+                  </div>
+                )}
+                {!!caps?.wbK && (
+                  <div className="prorow">
+                    <div className="prolabel">White balance (Kelvin) <span className={`prores ${proResult.wb}`}>{proResult.wb ? RESULT_LABEL[proResult.wb] : pro.wbK == null ? 'otomatis' : `tersimpan ${pro.wbK}K`}</span></div>
+                    <div className="proctl">
+                      <input type="range" min={caps.wbK.min} max={caps.wbK.max} step={caps.wbK.step} value={proSlide.wbK ?? caps.wbK.min}
+                        onChange={(e) => slidePro('wbK', Number(e.target.value))} aria-label="White balance Kelvin" />
+                      <button className="chip" onClick={() => { setProSlide((s) => ({ ...s, wbK: null })); void applyProCtl('wb', null); }}>Auto</button>
+                    </div>
+                  </div>
+                )}
+                {caps?.focusDistance != null && caps.focusModes.includes('manual') && (
+                  <div className="prorow">
+                    <div className="prolabel">Jarak fokus manual <span className={`prores ${proResult.focus}`}>{proResult.focus ? RESULT_LABEL[proResult.focus] : 'ketuk pratinjau untuk fokus otomatis'}</span></div>
+                    <div className="proctl">
+                      <input type="range" min={caps.focusDistance.min} max={caps.focusDistance.max} step={caps.focusDistance.step} value={proSlide.focusDist ?? caps.focusDistance.min}
+                        onChange={(e) => slidePro('focusDist', Number(e.target.value))} aria-label="Jarak fokus" />
+                      <button className="chip" onClick={() => { setProSlide((s) => ({ ...s, focusDist: null })); void applyProCtl('focus', null); }}>Auto</button>
+                    </div>
+                  </div>
+                )}
+                <button className="btn" style={{ marginTop: 10 }} onClick={() => void resetProAll()}><RotateCcw size={16} />Kembalikan EV/ISO/WB/Fokus ke otomatis</button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

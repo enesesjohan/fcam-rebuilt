@@ -1,0 +1,638 @@
+========================================================================
+R21 - AUDIO DI ALBUM PUBLIK + IMPOR OGG - DIAG 1 (2026-10-19T13:44:08Z)
+Akar proyek : /opt/fcam-rebuilt
+========================================================================
+
+[1] Ukuran + hash berkas target (pembanding otomatis):
+  BEDA  worker/src/sharepages.ts       520 brs  c73cda865befe3b5…
+  OK    shared/validation.ts           117 brs  a93050e35ddcb7f5…
+  OK    worker/src/uploads.ts          225 brs  b32fcec1dcc0fab7…
+  info      worker/src/share.ts            827 brs  be946ff0d5e48029…
+  info      worker/src/main.ts              20 brs  101075fa3528acb0…
+  -> sharepages.ts BEDA — dump penuh:
+     1	// ============================================================================
+     2	// R17 - Album Berbagi: halaman mandiri (tanpa dependensi eksternal).
+     3	//   renderStaffPage()  ->  /s        (pusat album, khusus staf)
+     4	//   renderAlbumPage()  ->  /s/<id>   (album publik untuk wali murid)
+     5	// Token __API_PREFIX__ diganti saat runtime oleh share.ts.
+     6	// Berkas ini sengaja bebas anotasi TypeScript sehingga juga bisa diuji sebagai JS murni.
+     7	// ============================================================================
+     8	
+     9	const CSS = `
+    10	:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--mut:#68737f;--line:#e4e8ee;--acc:#e8590c;--acc2:#f08c4a;--bad:#c92a2a;--r:16px}
+    11	*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    12	[hidden]{display:none!important}
+    13	html,body{margin:0;padding:0}
+    14	body{background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+    15	a{color:var(--acc);text-decoration:none}
+    16	h3{margin:0;line-height:1.25;font-size:17px}
+    17	.hdr{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:10px;padding:12px 16px;padding-top:calc(12px + env(safe-area-inset-top));background:rgba(255,255,255,.94);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+    18	.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--acc),var(--acc2));display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+    19	.logo svg{width:19px;height:19px}
+    20	.tt{font-weight:800;font-size:16px;letter-spacing:.2px}
+    21	.sub{font-size:12px;color:var(--mut);margin-top:1px}
+    22	.sp{flex:1}
+    23	.wrap{max-width:720px;margin:0 auto;padding:16px}
+    24	.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;padding:11px 16px;font:600 15px/1 inherit;background:var(--acc);color:#fff;cursor:pointer;transition:transform .06s,opacity .15s;text-decoration:none}
+    25	.btn:active{transform:scale(.97)}
+    26	.btn:disabled{opacity:.5;cursor:default}
+    27	.btn.gh{background:#fff;color:var(--ink);border:1px solid var(--line)}
+    28	.btn.dgr{background:#fff;color:var(--bad);border:1px solid #f0c9c9}
+    29	.btn.sm{padding:8px 12px;font-size:13px;border-radius:10px}
+    30	.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+    31	.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    32	.mut{color:var(--mut)}.sm{font-size:13px}
+    33	.note{background:#fff8f3;border:1px solid #ffe3d0;color:#a4500f;border-radius:12px;padding:10px 14px;font-size:13px;margin:12px 0}
+    34	.chip{display:inline-flex;align-items:center;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+    35	.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+    36	.stt{font-size:12px;font-weight:700;border-radius:999px;padding:4px 10px;white-space:nowrap}
+    37	.stt.okk{background:#e9f7ee;color:#2b8a3e}
+    38	.stt.bdd{background:#fdeeee;color:var(--bad)}
+    39	input{width:100%;border:1px solid var(--line);border-radius:12px;padding:11px 12px;font:15px inherit;background:#fff;color:var(--ink)}
+    40	input:focus{outline:2px solid #ffd9bf;border-color:var(--acc)}
+    41	label{display:block;font-size:13px;font-weight:600;color:var(--mut);margin:14px 0 6px}
+    42	.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+    43	.tile{position:relative;aspect-ratio:1/1;border-radius:10px;overflow:hidden;background:#e9edf1;cursor:pointer;border:2px solid transparent}
+    44	.tile img{width:100%;height:100%;object-fit:cover;display:block}
+    45	.tile.sel{border-color:var(--acc)}
+    46	.tick{position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#fff;display:none;align-items:center;justify-content:center}
+    47	.tick svg{width:12px;height:12px}
+    48	.tile.sel .tick{display:flex}
+    49	.tile.dead{display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:11px;text-align:center;padding:4px;border:0}
+    50	.alb{margin-bottom:12px}
+    51	.lnk{display:flex;gap:8px;margin:10px 0}
+    52	.lnk input{flex:1;font-size:13px;color:var(--mut)}
+    53	.acts{justify-content:flex-end}
+    54	#sheetBack{position:fixed;inset:0;background:rgba(20,26,34,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+    55	#sheet{background:#fff;width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom))}
+    56	.bar{position:sticky;bottom:0;background:#fff;border-top:1px solid var(--line);margin:12px -18px calc(-18px - env(safe-area-inset-bottom));padding:12px 18px calc(12px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;justify-content:space-between}
+    57	#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#1c2733;color:#fff;border-radius:999px;padding:10px 18px;font-size:14px;z-index:60;max-width:88vw;text-align:center}
+    58	.state{display:flex;align-items:center;justify-content:center;min-height:46vh;color:var(--mut);text-align:center;flex-direction:column;gap:10px}
+    59	.state .big{font-size:44px;font-weight:800;color:#d8dee6;line-height:1}
+    60	.dots{display:flex;gap:12px;justify-content:center;margin:18px 0}
+    61	.dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);background:#fff}
+    62	.dot.fill{background:var(--acc);border-color:var(--acc)}
+    63	.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:300px;margin:0 auto}
+    64	.key{height:60px;border-radius:14px;border:1px solid var(--line);background:#fff;font:600 22px inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
+    65	.key:active{background:#f1f3f6}
+    66	.key.ghost{border:0;background:transparent;cursor:default}
+    67	.key svg{width:22px;height:22px}
+    68	.shake{animation:sh .3s}
+    69	@keyframes sh{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+    70	.errmsg{color:var(--bad);font-size:13px;text-align:center;min-height:20px;margin-top:10px}
+    71	.cd{background:#fff4e6;color:#d9480f;font-size:12px;font-weight:700;border-radius:999px;padding:5px 11px;white-space:nowrap}
+    72	.ft{text-align:center;color:var(--mut);font-size:12px;padding:26px 0 34px}
+    73	#lb{position:fixed;inset:0;background:#0b0e12;z-index:50;display:flex;flex-direction:column}
+    74	.lbTop{display:flex;align-items:center;gap:10px;padding:12px 14px;padding-top:calc(12px + env(safe-area-inset-top));color:#fff}
+    75	.lbTop button{background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:10px;padding:9px 14px;font:600 14px inherit;cursor:pointer}
+    76	.lbMid{flex:1;display:flex;align-items:center;justify-content:center;position:relative;min-height:0}
+    77	#lbImg{max-width:100%;max-height:100%;object-fit:contain}
+    78	.lbNav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:50%;width:42px;height:42px;font-size:22px;cursor:pointer;z-index:2}
+    79	.lbNav.prev{left:8px}.lbNav.next{right:8px}
+    80	.lbCap{color:#c8cfd8;font-size:12px;text-align:center;padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+    81	@media (min-width:600px){.wrap{padding:24px}.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}}
+    82	`;
+    83	
+    84	const LOGO_SVG =
+    85	  '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>';
+    86	
+    87	const CHECK_SVG =
+    88	  '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+    89	
+    90	const BACK_SVG =
+    91	  '<svg viewBox="0 0 24 24" fill="none" stroke="#51606f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 5v14H8l-5-5V5z"/><path d="M21 19l-9-9"/></svg>';
+    92	
+    93	function shell(title: string, body: string, js: string): string {
+    94	  return (
+    95	    '<!doctype html>\n<!-- R17-PAGE -->\n<html lang="id">\n<head>\n' +
+    96	    '<meta charset="utf-8">' +
+    97	    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">' +
+    98	    '<meta name="robots" content="noindex, nofollow">' +
+    99	    '<meta name="referrer" content="no-referrer">' +
+   100	    '<meta name="theme-color" content="#e8590c">' +
+   101	    '<title>' + title + '</title>' +
+   102	    '<style>' + CSS + '</style>\n</head>\n<body>\n' + body + '\n<script>\n' + js + '\n</script>\n</body>\n</html>'
+   103	  );
+   104	}
+   105	
+   106	// ---------------------------------------------------------------------------
+   107	// HALAMAN STAF (/s) -- daftar album, buat album, perpanjang, cabut, hapus
+   108	// ---------------------------------------------------------------------------
+   109	export function renderStaffPage(): string {
+   110	  const body = `
+   111	<!-- R17-STAFF -->
+   112	<header class="hdr">
+   113	  <div class="logo">${LOGO_SVG}</div>
+   114	  <div><div class="tt">Album Berbagi</div><div class="sub">FOCAS &middot; Sekolah Lens</div></div>
+   115	  <div class="sp"></div>
+   116	  <a class="btn gh sm" href="/">Buka Aplikasi</a>
+   117	</header>
+   118	<main class="wrap">
+   119	  <div id="gate" hidden>
+   120	    <div class="card state"><div class="big">FOCAS</div><b>Khusus staf</b>
+   121	      <p class="sm mut" style="margin:0">Halaman ini memerlukan sesi login staf.<br>
+   122	      Buka aplikasi FOCAS, login, lalu kembali ke halaman ini<br>(gunakan browser yang sama dengan yang dipakai login).</p>
+   123	      <div class="row" style="justify-content:center;margin-top:6px">
+   124	        <a class="btn" href="/">Buka Aplikasi FOCAS</a>
+   125	        <button class="btn gh" id="retryBtn">Coba Lagi</button>
+   126	      </div>
+   127	    </div>
+   128	  </div>
+   129	  <div id="main" hidden>
+   130	    <div class="row" style="justify-content:space-between">
+   131	      <button class="btn" id="newBtn">+ Album Baru</button>
+   132	      <span class="sm mut" id="countTxt"></span>
+   133	    </div>
+   134	    <div class="note">Tautan album bisa dibuka siapa saja yang memilikinya &mdash; bagikan hanya kepada wali yang berkenan. Mode <b>tanpa batas waktu</b> wajib memakai PIN 6 digit.</div>
+   135	    <div id="list"></div>
+   136	  </div>
+   137	</main>
+   138	<div id="sheetBack" hidden><div id="sheet"></div></div>
+   139	<div id="toast" hidden></div>`;
+   140	
+   141	  const js = `
+   142	var API = "__API_PREFIX__";
+   143	var CHECK = '${CHECK_SVG}';
+   144	function $(s){ return document.querySelector(s); }
+   145	function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+   146	function fmtT(ts){ if (!ts) return '-'; var d = new Date(Number(ts)); return d.toLocaleDateString('id-ID',{day:'numeric',month:'short'}) + ' ' + d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}); }
+   147	function fmtLeft(ms){ ms = Math.max(0, ms); var m = Math.floor(ms/60000); if (m < 60) return m + ' menit'; var h = Math.floor(m/60); if (h < 48) return h + ' jam ' + (m%60) + ' mnt'; return Math.floor(h/24) + ' hari'; }
+   148	function toast(msg){ var t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(t._h); t._h = setTimeout(function(){ t.hidden = true; }, 2600); }
+   149	function fallbackCopy(txt){ var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta); }
+   150	function copyText(txt){ if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(txt).then(function(){ toast('Tautan disalin'); }, function(){ fallbackCopy(txt); toast('Tautan disalin'); }); } else { fallbackCopy(txt); toast('Tautan disalin'); } }
+   151	var DUR = [[30,'30 menit'],[60,'1 jam'],[180,'3 jam'],[360,'6 jam'],[720,'12 jam'],[1440,'1 hari'],[4320,'3 hari'],[10080,'7 hari'],[43200,'30 hari'],[null,'Tanpa batas (PIN)']];
+   152	var EXT = [[60,'+1 jam'],[360,'+6 jam'],[1440,'+24 jam'],[4320,'+3 hari'],[10080,'+7 hari'],[43200,'+30 hari']];
+   153	function init(){
+   154	  $('#gate').hidden = true; $('#main').hidden = true;
+   155	  fetch(API + '/list').then(function(r){
+   156	    if (r.status === 401) { $('#gate').hidden = false; return null; }
+   157	    if (!r.ok) throw new Error('HTTP ' + r.status);
+   158	    return r.json();
+   159	  }).then(function(j){
+   160	    if (!j) return;
+   161	    render(j.albums || []);
+   162	  }).catch(function(){ $('#gate').hidden = false; });
+   163	}
+   164	function chipFor(a){
+   165	  if (a.status === 'revoked') return '<span class="stt bdd">Dicabut</span>';
+   166	  if (a.status === 'expired') return '<span class="stt bdd">Berakhir</span>';
+   167	  if (a.status === 'pin') return '<span class="stt okk">Aktif &middot; PIN</span>';
+   168	  return '<span class="stt okk">Aktif</span>';
+   169	}
+   170	function card(a){
+   171	  var url = location.origin + a.url;
+   172	  var exp = a.expires_at ? ' &middot; berakhir ' + fmtT(a.expires_at) + ' (sisa ' + fmtLeft(a.expires_at - Date.now()) + ')' : ' &middot; tanpa batas (PIN)';
+   173	  var acts = '<button class="btn gh sm" data-act="copy">Salin</button><button class="btn gh sm" data-act="open">Buka</button>';
+   174	  if (a.expires_at && a.status !== 'revoked') acts += '<button class="btn gh sm" data-act="ext">Perpanjang</button>';
+   175	  if (a.status === 'active' || a.status === 'pin') acts += '<button class="btn dgr sm" data-act="rev">Cabut</button>';
+   176	  acts += '<button class="btn dgr sm" data-act="del">Hapus</button>';
+   177	  return '<div class="card alb" data-id="' + a.id + '" data-url="' + url + '">' +
+   178	    '<div class="row" style="justify-content:space-between"><h3>' + esc(a.title) + '</h3>' + chipFor(a) + '</div>' +
+   179	    '<div class="sm mut" style="margin-top:6px">' + a.count + ' foto &middot; dibuat ' + fmtT(a.created_at) + exp + '</div>' +
+   180	    '<div class="lnk"><input readonly value="' + url + '"><button class="btn gh sm" data-act="copy">Salin</button></div>' +
+   181	    '<div class="row acts">' + acts + '</div></div>';
+   182	}
+   183	function render(albums){
+   184	  $('#main').hidden = false;
+   185	  $('#countTxt').textContent = albums.length + ' album';
+   186	  var h = '';
+   187	  for (var i = 0; i < albums.length; i++) h += card(albums[i]);
+   188	  $('#list').innerHTML = h || '<div class="card state"><div class="big">0</div><b>Belum ada album</b><p class="sm mut" style="margin:0">Ketuk tombol Album Baru untuk membuat tautan galeri untuk wali murid.</p></div>';
+   189	}
+   190	 $('#list').addEventListener('click', function(ev){
+   191	  var b = ev.target.closest('button'); if (!b) return;
+   192	  var c = b.closest('.alb'); if (!c) return;
+   193	  var id = c.getAttribute('data-id'), url = c.getAttribute('data-url'), act = b.getAttribute('data-act');
+   194	  if (act === 'copy') copyText(url);
+   195	  else if (act === 'open') window.open(url, '_blank');
+   196	  else if (act === 'ext') extendSheet(id);
+   197	  else if (act === 'rev') { if (confirm('Cabut tautan ini? Penerima tidak akan bisa membukanya lagi.')) post('/revoke', { id: id }); }
+   198	  else if (act === 'del') { if (confirm('Hapus album ini? Foto asli TIDAK ikut terhapus dari arsip sekolah.')) post('/delete', { id: id }); }
+   199	});
+   200	function post(path, body){
+   201	  fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+   202	    .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
+   203	    .then(function(res){
+   204	      if (!res.ok) { toast(res.j.message || 'Gagal'); return; }
+   205	      toast('Berhasil'); closeSheet(); init();
+   206	    })
+   207	    .catch(function(){ toast('Koneksi bermasalah'); });
+   208	}
+   209	function openSheet(html){ $('#sheet').innerHTML = html; $('#sheetBack').hidden = false; }
+   210	function closeSheet(){ $('#sheetBack').hidden = true; $('#sheet').innerHTML = ''; }
+   211	 $('#sheetBack').addEventListener('click', function(ev){ if (ev.target === this) closeSheet(); });
+   212	var st = { title: '', dur: 1440, pin: '' };
+   213	 $('#newBtn').addEventListener('click', step1);
+   214	function durChips(sel){
+   215	  var h = '';
+   216	  for (var i = 0; i < DUR.length; i++) h += '<button class="chip' + (DUR[i][0] === sel ? ' on' : '') + '" data-dur="' + (DUR[i][0] === null ? '' : DUR[i][0]) + '">' + DUR[i][1] + '</button>';
+   217	  return '<div class="row" id="durChips">' + h + '</div>';
+   218	}
+   219	function step1(){
+   220	  st = { title: '', dur: 1440, pin: '' };
+   221	  openSheet(
+   222	    '<h3>Album Baru</h3>' +
+   223	    '<label for="fTitle">Judul album</label>' +
+   224	    '<input id="fTitle" maxlength="80" placeholder="mis. Kegiatan Outing Class RA A1">' +
+   225	    '<label>Masa berlaku tautan (maks 30 hari)</label>' + durChips(st.dur) +
+   226	    '<div id="pinWrap"><label for="fPin">PIN 6 digit (wajib untuk mode tanpa batas)</label>' +
+   227	    '<input id="fPin" inputmode="numeric" maxlength="6" placeholder="contoh: 418702"></div>' +
+   228	    '<div class="row" style="justify-content:space-between;margin-top:18px">' +
+   229	    '<button class="btn gh" id="cCancel">Batal</button><button class="btn" id="cNext">Pilih Foto</button></div>'
+   230	  );
+   231	  $('#cCancel').onclick = closeSheet;
+   232	  $('#pinWrap').hidden = true;
+   233	  $('#durChips').onclick = function(ev){
+   234	    var ch = ev.target.closest('.chip'); if (!ch) return;
+   235	    var v = ch.getAttribute('data-dur');
+   236	    st.dur = (v === '') ? null : Number(v);
+   237	    var chips = this.querySelectorAll('.chip');
+   238	    for (var i = 0; i < chips.length; i++) chips[i].classList.remove('on');
+   239	    ch.classList.add('on');
+   240	    $('#pinWrap').hidden = st.dur !== null;
+   241	  };
+   242	  $('#cNext').onclick = function(){
+   243	    st.title = $('#fTitle').value.trim();
+   244	    st.pin = ($('#fPin') && $('#fPin').value.trim()) || '';
+   245	    if (!st.title) { toast('Judul album wajib diisi'); return; }
+   246	    if (st.dur === null && !/^\\d{6}$/.test(st.pin)) { toast('Mode tanpa batas wajib PIN 6 digit'); return; }
+   247	    if (st.pin && !/^\\d{6}$/.test(st.pin)) { toast('PIN harus 6 digit angka'); return; }
+   248	    step2();
+   249	  };
+   250	}
+   251	var sel = {}, pq = '', pOff = 0, pTotal = -1, busy = false;
+   252	function step2(){
+   253	  sel = {}; pq = ''; pOff = 0; pTotal = -1;
+   254	  openSheet(
+   255	    '<h3>Pilih Foto</h3>' +
+   256	    '<input id="fQ" placeholder="Cari nama anak / kelas / tanggal (berdasar nama file)">' +
+   257	    '<div class="row sm mut" style="justify-content:space-between;margin-top:8px"><span id="selTxt">0 foto dipilih</span><button class="btn gh sm" id="pBack">Kembali</button></div>' +
+   258	    '<div class="grid" id="pick" style="margin-top:10px"></div>' +
+   259	    '<button class="btn gh" id="moreBtn" style="width:100%;margin-top:10px" hidden>Muat lagi</button>' +
+   260	    '<div class="bar"><div class="sm mut">Ketuk foto untuk memilih / membatalkan</div><button class="btn" id="cCreate">Buat Album</button></div>'
+   261	  );
+   262	  $('#pBack').onclick = step1;
+   263	  var deb = null;
+   264	  $('#fQ').oninput = function(){ var v = this.value; clearTimeout(deb); deb = setTimeout(function(){ pq = v; load(true); }, 350); };
+   265	  $('#moreBtn').onclick = function(){ load(false); };
+   266	  $('#cCreate').onclick = create;
+   267	  load(true);
+   268	}
+   269	function load(reset){
+   270	  if (busy) return; busy = true;
+   271	  if (reset) { pOff = 0; pTotal = -1; $('#pick').innerHTML = ''; }
+   272	  var mb = $('#moreBtn'); mb.hidden = false; mb.textContent = 'Memuat...';
+   273	  fetch(API + '/candidates?q=' + encodeURIComponent(pq) + '&limit=60&offset=' + pOff)
+   274	    .then(function(r){ if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+   275	    .then(function(j){
+   276	      pTotal = j.total || 0;
+   277	      var items = j.items || [];
+   278	      for (var i = 0; i < items.length; i++) tile(items[i]);
+   279	      pOff += items.length;
+   280	      mb.hidden = !(pOff < pTotal);
+   281	      mb.textContent = 'Muat lebih banyak (' + pOff + '/' + pTotal + ')';
+   282	      busy = false;
+   283	    })
+   284	    .catch(function(){ busy = false; mb.hidden = false; mb.textContent = 'Gagal memuat - ketuk untuk coba lagi'; });
+   285	}
+   286	function tile(p){
+   287	  var d = document.createElement('div');
+   288	  d.className = 'tile' + (sel[p.id] ? ' sel' : '');
+   289	  var im = document.createElement('img');
+   290	  im.loading = 'lazy'; im.decoding = 'async';
+   291	  im.src = API + '/candidates/' + encodeURIComponent(p.id) + '/img';
+   292	  im.onerror = function(){ d.classList.add('dead'); d.innerHTML = '<span>Tidak tersedia</span>'; };
+   293	  var tick = document.createElement('span'); tick.className = 'tick'; tick.innerHTML = CHECK;
+   294	  d.appendChild(im); d.appendChild(tick);
+   295	  d.onclick = function(){
+   296	    if (sel[p.id]) { delete sel[p.id]; d.classList.remove('sel'); }
+   297	    else { sel[p.id] = p.file || p.id; d.classList.add('sel'); }
+   298	    $('#selTxt').textContent = Object.keys(sel).length + ' foto dipilih';
+   299	  };
+   300	  $('#pick').appendChild(d);
+   301	}
+   302	function create(){
+   303	  var ids = Object.keys(sel);
+   304	  if (!ids.length) { toast('Pilih minimal 1 foto'); return; }
+   305	  var btn = $('#cCreate'); btn.disabled = true; btn.textContent = 'Membuat...';
+   306	  fetch(API + '/create', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: st.title, durationMinutes: st.dur, pin: st.pin || null, photoIds: ids }) })
+   307	    .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
+   308	    .then(function(res){
+   309	      if (!res.ok) { btn.disabled = false; btn.textContent = 'Buat Album'; toast(res.j.message || 'Gagal membuat album'); return; }
+   310	      result(location.origin + res.j.url);
+   311	    })
+   312	    .catch(function(){ btn.disabled = false; btn.textContent = 'Buat Album'; toast('Koneksi bermasalah'); });
+   313	}
+   314	function result(url){
+   315	  openSheet(
+   316	    '<h3>Album siap dibagikan</h3>' +
+   317	    '<div class="note" style="text-align:center;word-break:break-all">' + esc(url) + '</div>' +
+   318	    '<div class="row" style="justify-content:center">' +
+   319	    '<button class="btn" id="rCopy">Salin Tautan</button>' +
+   320	    '<a class="btn gh" href="' + url + '" target="_blank" rel="noopener">Buka</a>' +
+   321	    '<button class="btn gh" id="rDone">Selesai</button></div>'
+   322	  );
+   323	  $('#rCopy').onclick = function(){ copyText(url); };
+   324	  $('#rDone').onclick = function(){ closeSheet(); init(); };
+   325	}
+   326	function extendSheet(id){
+   327	  var h = '<h3>Perpanjang Masa Berlaku</h3><p class="sm mut" style="margin-top:6px">Pilih tambahan waktu (maksimal 30 hari dari sekarang).</p><div class="row" id="extChips">';
+   328	  for (var i = 0; i < EXT.length; i++) h += '<button class="chip" data-min="' + EXT[i][0] + '">' + EXT[i][1] + '</button>';
+   329	  h += '</div><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn gh" id="eCancel">Batal</button></div>';
+   330	  openSheet(h);
+   331	  $('#eCancel').onclick = closeSheet;
+   332	  $('#extChips').onclick = function(ev){
+   333	    var ch = ev.target.closest('.chip'); if (!ch) return;
+   334	    post('/extend', { id: id, durationMinutes: Number(ch.getAttribute('data-min')) });
+   335	  };
+   336	}
+   337	 $('#retryBtn').addEventListener('click', init);
+   338	init();`;
+   339	
+   340	  return shell('Album Berbagi - FOCAS', body, js);
+   341	}
+   342	
+   343	// ---------------------------------------------------------------------------
+   344	// HALAMAN PUBLIK (/s/<id>) -- untuk wali murid, tanpa login aplikasi
+   345	// ---------------------------------------------------------------------------
+   346	export function renderAlbumPage(): string {
+   347	  const body = `
+   348	<!-- R17-ALBUM -->
+   349	<header class="hdr">
+   350	  <div class="logo">${LOGO_SVG}</div>
+   351	  <div><div class="tt" id="aTitle">Album</div><div class="sub" id="aSchool">FOCAS</div></div>
+   352	</header>
+   353	<main class="wrap">
+   354	  <div id="loading" class="state"><div class="big">FOCAS</div>Memuat album...</div>
+   355	  <div id="dead" hidden class="card state"><div class="big">!</div><b>Album tidak tersedia</b><p class="sm mut" id="deadMsg" style="margin:0"></p></div>
+   356	  <div id="pin" hidden>
+   357	    <div class="card" id="pinbox" style="max-width:360px;margin:24px auto">
+   358	      <p class="sm mut" style="margin:0 0 4px;text-align:center">Album ini dilindungi PIN.<br>Masukkan 6 digit yang diberikan sekolah.</p>
+   359	      <div class="dots" id="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+   360	      <div class="pad" id="pad"></div>
+   361	      <div class="errmsg" id="perr"></div>
+   362	    </div>
+   363	  </div>
+   364	  <div id="view" hidden>
+   365	    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+   366	      <span class="sm mut" id="cnt"></span>
+   367	      <span class="cd" id="cd" hidden></span>
+   368	    </div>
+   369	    <div class="grid" id="grid"></div>
+   370	  </div>
+   371	</main>
+   372	<div id="lb" hidden>
+   373	  <div class="lbTop"><b id="lbIdx"></b><span class="sp"></span><button id="lbDl">Unduh</button><button id="lbX">Tutup</button></div>
+   374	  <div class="lbMid" id="lbMid">
+   375	    <button class="lbNav prev" id="lbPrev">&#8249;</button>
+   376	    <img id="lbImg" alt="">
+   377	    <button class="lbNav next" id="lbNext">&#8250;</button>
+   378	  </div>
+   379	  <div class="lbCap" id="lbCap"></div>
+   380	</div>
+   381	<div class="ft">Dibagikan melalui FOCAS &middot; Sekolah Lens</div>`;
+   382	
+   383	  const js = `
+   384	var API = "__API_PREFIX__";
+   385	var BACK = '${BACK_SVG}';
+   386	function $(s){ return document.querySelector(s); }
+   387	function fmtLeft(ms){ ms = Math.max(0, ms); var m = Math.floor(ms/60000); if (m < 60) return m + ' menit'; var h = Math.floor(m/60); if (h < 48) return h + ' jam ' + (m%60) + ' mnt'; return Math.floor(h/24) + ' hari'; }
+   388	var id = location.pathname.split('/').pop().replace(/\\/+$/, '');
+   389	var meta = null, token = null, photos = [], cur = -1, tmr = null;
+   390	init();
+   391	function init(){
+   392	  fetch(API + '/album/' + encodeURIComponent(id))
+   393	    .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
+   394	    .then(function(res){
+   395	      $('#loading').hidden = true;
+   396	      if (res.ok && res.j.status === 'ok') { meta = res.j.album; afterMeta(); }
+   397	      else if (res.j.status === 'expired') dead('Masa berbagi album ini sudah berakhir.');
+   398	      else if (res.j.status === 'revoked') dead('Tautan album ini sudah dicabut oleh sekolah.');
+   399	      else dead('Album tidak ditemukan. Periksa kembali tautan yang Anda terima.');
+   400	    })
+   401	    .catch(function(){ dead('Tidak dapat terhubung. Periksa koneksi internet, lalu muat ulang halaman.'); });
+   402	}
+   403	function afterMeta(){
+   404	  document.title = meta.title + ' - Album FOCAS';
+   405	  $('#aTitle').textContent = meta.title;
+   406	  $('#aSchool').textContent = meta.school || 'FOCAS';
+   407	  $('#cnt').textContent = meta.count + ' foto';
+   408	  if (meta.requires_pin) showPin(); else fetchPhotos(null);
+   409	}
+   410	function dead(msg){
+   411	  clearInterval(tmr);
+   412	  var ids = ['pin', 'view', 'loading'];
+   413	  for (var i = 0; i < ids.length; i++) { var el = document.getElementById(ids[i]); if (el) el.hidden = true; }
+   414	  document.getElementById('deadMsg').textContent = msg;
+   415	  document.getElementById('dead').hidden = false;
+   416	}
+   417	var pinv = '';
+   418	function showPin(){
+   419	  document.getElementById('pin').hidden = false;
+   420	  var pad = document.getElementById('pad');
+   421	  var keys = ['1','2','3','4','5','6','7','8','9','','0','back'];
+   422	  var h = '';
+   423	  for (var i = 0; i < keys.length; i++) {
+   424	    if (keys[i] === '') h += '<button class="key ghost" tabindex="-1"></button>';
+   425	    else if (keys[i] === 'back') h += '<button class="key" data-k="back" aria-label="Hapus">' + BACK + '</button>';
+   426	    else h += '<button class="key" data-k="' + keys[i] + '">' + keys[i] + '</button>';
+   427	  }
+   428	  pad.innerHTML = h;
+   429	  pad.onclick = function(ev){ var b = ev.target.closest('button'); if (!b) return; var k = b.getAttribute('data-k'); if (k === 'back') back(); else key(k); };
+   430	  document.addEventListener('keydown', function(ev){
+   431	    if (document.getElementById('pin').hidden) return;
+   432	    if (/^[0-9]$/.test(ev.key)) key(ev.key);
+   433	    else if (ev.key === 'Backspace') back();
+   434	  });
+   435	}
+   436	function key(k){ if (pinv.length >= 6) return; pinv += k; dots(); if (pinv.length === 6) setTimeout(submitPin, 140); }
+   437	function back(){ pinv = pinv.slice(0, -1); dots(); }
+   438	function dots(){ var ds = document.getElementById('dots').children; for (var i = 0; i < ds.length; i++) ds[i].className = 'dot' + (i < pinv.length ? ' fill' : ''); }
+   439	function submitPin(){
+   440	  var err = document.getElementById('perr');
+   441	  err.textContent = '';
+   442	  fetch(API + '/album/' + encodeURIComponent(id) + '/unlock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pin: pinv }) })
+   443	    .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
+   444	    .then(function(res){
+   445	      if (res.ok) { token = res.j.token; photos = res.j.photos || []; showView(); }
+   446	      else if (res.j.error === 'locked') { err.textContent = 'Terlalu banyak percobaan. Coba lagi dalam ' + fmtLeft(Number(res.j.retry_after_ms) || 60000) + '.'; pinv = ''; dots(); }
+   447	      else { err.textContent = res.j.message || 'PIN salah'; pinv = ''; dots(); var b = document.getElementById('pinbox'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
+   448	    })
+   449	    .catch(function(){ err.textContent = 'Koneksi bermasalah, coba lagi.'; pinv = ''; dots(); });
+   450	}
+   451	function fetchPhotos(tok){
+   452	  var u = API + '/album/' + encodeURIComponent(id) + '/photos';
+   453	  if (tok) u += '?t=' + encodeURIComponent(tok);
+   454	  fetch(u)
+   455	    .then(function(r){ return r.json().then(function(j){ return { ok: r.ok, j: j }; }); })
+   456	    .then(function(res){
+   457	      if (!res.ok) { dead('Tidak dapat membuka album' + (res.j && res.j.message ? ': ' + res.j.message : '.')); return; }
+   458	      token = tok; photos = res.j.photos || []; showView();
+   459	    })
+   460	    .catch(function(){ dead('Koneksi bermasalah. Muat ulang halaman lalu coba lagi.'); });
+   461	}
+   462	function psrc(p){ return API + '/album/' + encodeURIComponent(id) + '/photo/' + encodeURIComponent(p.id) + (token ? '?t=' + encodeURIComponent(token) : ''); }
+   463	function showView(){
+   464	  document.getElementById('pin').hidden = true;
+   465	  document.getElementById('view').hidden = false;
+   466	  var g = document.getElementById('grid');
+   467	  g.innerHTML = '';
+   468	  if (!photos.length) { g.innerHTML = '<div class="card state"><b>Album ini kosong</b></div>'; return; }
+   469	  for (var i = 0; i < photos.length; i++) {
+   470	    (function(i){
+   471	      var p = photos[i];
+   472	      var d = document.createElement('div'); d.className = 'tile';
+   473	      var im = document.createElement('img'); im.loading = 'lazy'; im.decoding = 'async'; im.alt = p.file || '';
+   474	      im.src = psrc(p);
+   475	      im.onerror = function(){ d.className = 'tile dead'; d.innerHTML = '<span>Foto tidak tersedia<br>(penyimpanan sedang offline)</span>'; };
+   476	      d.onclick = function(){ lbOpen(i); };
+   477	      d.appendChild(im); g.appendChild(d);
+   478	    })(i);
+   479	  }
+   480	  if (meta.expires_at) { tick(); tmr = setInterval(tick, 30000); }
+   481	}
+   482	function tick(){
+   483	  var left = meta.expires_at - Date.now();
+   484	  if (left <= 0) { dead('Masa berbagi album ini sudah berakhir.'); return; }
+   485	  var c = document.getElementById('cd');
+   486	  c.hidden = false; c.textContent = 'Berakhir dalam ' + fmtLeft(left);
+   487	}
+   488	function lbOpen(i){ cur = i; document.getElementById('lb').hidden = false; document.body.style.overflow = 'hidden'; lbShow(); }
+   489	function lbShow(){
+   490	  var p = photos[cur];
+   491	  document.getElementById('lbImg').src = psrc(p);
+   492	  document.getElementById('lbIdx').textContent = (cur + 1) + ' / ' + photos.length;
+   493	  document.getElementById('lbCap').textContent = String(p.file || '').replace(/\\.jpe?g$/i, '').replace(/_/g, ' ');
+   494	  document.getElementById('lbPrev').hidden = cur <= 0;
+   495	  document.getElementById('lbNext').hidden = cur >= photos.length - 1;
+   496	}
+   497	function lbClose(){ document.getElementById('lb').hidden = true; document.body.style.overflow = ''; }
+   498	function lbGo(d){ var n = cur + d; if (n >= 0 && n < photos.length) { cur = n; lbShow(); } }
+   499	document.getElementById('lbX').onclick = lbClose;
+   500	document.getElementById('lbPrev').onclick = function(){ lbGo(-1); };
+   501	document.getElementById('lbNext').onclick = function(){ lbGo(1); };
+   502	document.getElementById('lbDl').onclick = function(){ window.open(psrc(photos[cur]) + (token ? '&dl=1' : '?dl=1'), '_blank'); };
+   503	document.addEventListener('keydown', function(ev){
+   504	  if (document.getElementById('lb').hidden) return;
+   505	  if (ev.key === 'Escape') lbClose();
+   506	  else if (ev.key === 'ArrowLeft') lbGo(-1);
+   507	  else if (ev.key === 'ArrowRight') lbGo(1);
+   508	});
+   509	(function(){
+   510	  var sx = 0;
+   511	  var mid = document.getElementById('lbMid');
+   512	  mid.addEventListener('touchstart', function(ev){ sx = ev.touches[0].clientX; }, { passive: true });
+   513	  mid.addEventListener('touchend', function(ev){
+   514	    var dx = ev.changedTouches[0].clientX - sx;
+   515	    if (Math.abs(dx) > 42) lbGo(dx < 0 ? 1 : -1);
+   516	  }, { passive: true });
+   517	})();`;
+   518	
+   519	  return shell('Album - FOCAS', body, js);
+   520	}
+
+[2] Blok R17CFG live di share.ts:
+export const R17CFG = {
+  "apiPrefix": "/api/share",
+  "pagePrefix": "/s",
+  "d1Binding": "DB",
+  "r2Binding": "PHOTOS",
+  "pepperEnv": "PIN_PEPPER",
+  "cookieNames": [
+    "medium",
+    "sl_admin",
+    "sl_session",
+    "focas_session",
+    "session",
+    "focas_token"
+  ],
+  "tables": {
+    "photos": "photos",
+    "photoCols": {
+      "id": "id",
+      "ws": "account_id",
+      "file": "filename",
+      "key": "filename",
+      "taken": "captured_at",
+      "status": null,
+      "deleted": null
+    },
+    "sessions": "sessions",
+    "sessCols": {
+      "token": null,
+      "tokenHash": "id",
+      "expires": "expires_at",
+      "ws": "account_id",
+      "user": "account_id",
+      "role": null,
+      "revoked": null
+    },
+    "users": "accounts",
+    "userCols": {
+      "id": "id",
+      "ws": null
+    },
+    "workspaces": "accounts",
+    "wsCols": {
+      "name": "name"
+    }
+  },
+  "media": {
+    "strategy": "import",
+    "module": "./mediastore",
+    "fn": "mediaGet",
+    "rawUrlEnv": "MEDIA_BASE_URL",
+    "rawTokenEnv": "MEDIA_TOKEN",
+    "rawHeader": "x-media-token",
+    "rawAuth": "raw",
+    "emergPrefix": "emerg:"
+  }
+};
+
+[3] Jangkar share.ts — listPhotos + kandidat + versi:
+397:async function listPhotos(env: any, albumId: string): Promise<Array<{ id: string; file: string; taken: number | null }>> {
+398-  const t = R17CFG.tables;
+399-  const pc = t.photoCols;
+400-  const takenSel = pc.taken ? 'p.' + ident(pc.taken) : 'NULL';
+401-  const q =
+402-    'SELECT p.' + ident(pc.id) + ' AS id, p.' + ident(pc.file) + ' AS file, ' + takenSel + ' AS taken' +
+403-    ' FROM share_items i JOIN ' + ident(t.photos) + ' p ON p.' + ident(pc.id) + ' = i.photo_id' +
+404-    ' WHERE i.album_id = ? ORDER BY i.pos ASC, i.added_at ASC LIMIT 1000';
+405-  const rows = await db(env).prepare(q).bind(albumId).all<any>();
+406-  return (rows.results || []).map(function (r) {
+407-    return { id: String(r.id), file: r.file == null ? '' : String(r.file), taken: r.taken == null ? null : Number(r.taken) };
+408-  });
+409-}
+90:export const R17VERSION = 'r17.2';
+402:    'SELECT p.' + ident(pc.id) + ' AS id, p.' + ident(pc.file) + ' AS file, ' + takenSel + ' AS taken' +
+573:      'SELECT ' + ident(pc.id) + ' AS id, ' + ident(pc.file) + ' AS file, ' + selCol + ' AS taken' +
+
+[4] Jangkar audio di shared/validation.ts (pasca-R20):
+5:export const AUDIO_MIME = ['audio/webm', 'audio/mp4', 'audio/wav', 'audio/mpeg'] as const; // R20: audio
+export function detectAudioMime(b: Uint8Array): string | null {
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+      b[8] === 0x57 && b[9] === 0x41 && b[10] === 0x56 && b[11] === 0x45) return 'audio/wav';
+  if (b.length >= 3 && b[0] === 0x49 && b[1] === 0x44 && b[2] === 0x33) return 'audio/mpeg';
+  if (b.length >= 2 && b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0) return 'audio/mpeg';
+  return null;
+}
+38:  return detectMime(b) ?? detectVideoMime(b) ?? detectAudioMime(b); // R20: audio
+
+[5] Jangkar audio di worker/src/uploads.ts (pasca-R20):
+function r20MimeOk(detected: string | null, declared: string): boolean {
+  if (detected === declared) return true;
+  return (detected === 'video/webm' && declared === 'audio/webm')
+    || (detected === 'video/mp4' && declared === 'audio/mp4');
+}
+function r20AudioDetOk(detected: string | null): boolean {
+  return isAllowedAudioMime(detected) || detected === 'video/webm' || detected === 'video/mp4';
+}
+
+[6] Entry worker + skrip npm:
+wrangler.jsonc:4:  "main": "worker/src/main.ts",
+8:    "build": "node scripts/make-icons.mjs && tsc --noEmit -p tsconfig.json && tsc --noEmit -p worker/tsconfig.json && vite build",
+13:    "deploy": "npm run build && wrangler deploy"
+
+========================================================================
+SELESAI — kirim seluruh isi laporan ini kembali.
+========================================================================

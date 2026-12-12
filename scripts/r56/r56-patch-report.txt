@@ -1,0 +1,101 @@
+== R56 PATCHER — antarmuka dirapikan + mode rekam suara + wave form ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 10 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 35 berkas ==
+[OK] GUARD lolos (35 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/waveform.ts -> HILANG -> pasang baru
+  tests/waveform.test.ts -> HILANG -> pasang baru
+  src/components/AudioRecorder.tsx -> BASIS (72664a3fc57951a3) -> backup .r56 lalu timpa
+  src/camera/useCamera.ts -> BASIS (bf41e1dbf6f3502e) -> backup .r56 lalu timpa
+  src/screens/CameraScreen.tsx -> ASING-FORMAT (2ceffe5b33f31fca) -> menunggu GERBANG 2c (kesetaraan build) sebelum menimpa
+  src/screens/GalleryScreen.tsx -> ASING-FORMAT (071e938318c03c9f) -> menunggu GERBANG 2c (kesetaraan build) sebelum menimpa
+  src/components/PhotoEditor.tsx -> ASING-FORMAT (3b87ce90c7eab8c8) -> menunggu GERBANG 2c (kesetaraan build) sebelum menimpa
+  src/components/VideoEditor.tsx -> BASIS (af7a8d2a3f334e94) -> backup .r56 lalu timpa
+  src/styles/app.css -> ASING-FORMAT (a8fb71b96d791ebb) -> menunggu GERBANG 2c (kesetaraan build) sebelum menimpa
+  src/lib/settings.ts -> BASIS (cd2f1b9d30c73856) -> backup .r56 lalu timpa
+
+== GERBANG 2c: kesetaraan build pra-pasang ==
+Membangun pohon SAAT INI — hasil HARUS byte-identik dgn bundel produksi kini.
+
+== GERBANG 2c: npm run build (pra-pasang) ==
+$ npm run build
+[OK] GERBANG 2c: npm run build (pra-pasang) sukses
+[OK] pohon saat ini membangun bundel IDENTIK dgn produksi (main-BsQ96AKK.js dkk) — aman menimpa.
+
+Jeda 3 detik (R56_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [PASANG] src/lib/waveform.ts (5028B, sha16 19c68f1c9eb2b371) — BARU — WaveMeter: wave form real-time ringan (analyser 512, ±30fps, tanpa sentuhan MediaRecorder)
+  [PASANG] tests/waveform.test.ts (2551B, sha16 5aecff333376a338) — BARU — 8 uji helper murni sampleBars (jendela/klamp/kasus kosong)
+  [BACKUP] src/components/AudioRecorder.tsx -> .r56 (keep-first)
+  [PASANG] src/components/AudioRecorder.tsx (9296B, sha16 9e8fda8dc6f70016) — MODIF — kanvas wave form real-time saat merekam (beku saat jeda)
+  [BACKUP] src/camera/useCamera.ts -> .r56 (keep-first)
+  [PASANG] src/camera/useCamera.ts (18788B, sha16 f7c4fd54581462d4) — MODIF — suspend/unsuspend (kamera mati total utk hemat baterai) + status 'paused' + streamRef
+  [BACKUP] src/screens/CameraScreen.tsx -> .r56 (keep-first)
+  [PASANG] src/screens/CameraScreen.tsx (54891B, sha16 36186950916ca347) — MODIF — mic samping thumbnail (kamera mati saat rekam suara), hapus ikon Daftar, wave form video, InfoDot panel PRO
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r56 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (161897B, sha16 855e3f498ced8158) — MODIF — tombol Cari di samping judul Galeri (toggle); mic/info/unduh pensiun dari bar; 20 tombol aksi ikon-saja
+  [BACKUP] src/components/PhotoEditor.tsx -> .r56 (keep-first)
+  [PASANG] src/components/PhotoEditor.tsx (15683B, sha16 ff7125179347ae3e) — MODIF — PUTAR & BALIK ikon-saja (title/aria); warisan: slider 2 kolom + ResizeObserver
+  [BACKUP] src/components/VideoEditor.tsx -> .r56 (keep-first)
+  [PASANG] src/components/VideoEditor.tsx (17068B, sha16 f6d15182b1ea3e7e) — MODIF — PUTAR & BALIK ikon-saja (title/aria)
+  [BACKUP] src/styles/app.css -> .r56 (keep-first)
+  [PASANG] src/styles/app.css (68156B, sha16 617de936001cfed1) — MODIF — +CSS .arec-wave/.recwave; warisan: .btn.ico, .pe-grid2, tombol ramping
+  [BACKUP] src/lib/settings.ts -> .r56 (keep-first)
+  [PASANG] src/lib/settings.ts (11548B, sha16 e59226353bad85b7) — MODIF — APP_VERSION 2.53 -> 2.54
+
+== LANGKAH 4: vitest (144 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (144 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R56) ==
+[OK] bundel pasca-build byte-identik dgn referensi R56 — deterministik terbukti.
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-DUB-IX0E.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.54
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R56 ==
+Terpasang : 10 file
+Skip      : 0 file (sudah versi R56)
+STATUS: SUKSES — R56 klien terpasang & terdeploy.
+
+Uji manual R56 (HP + laptop):
+  1. SUNTING FOTO: buka galeri ->Detail foto -> Sunting foto -> bagian
+     PUTAR & BALIK kini 4 TOMBOL IKON (tanpa teks; tahan lama utk label).
+     Pegangan pangkas LANGSUNG tampil tanpa perlu buka DevTools.
+  2. GALERI: bar atas kini hanya [kembali] Galeri [ikon cari]; ketuk ikon
+     cari -> kotak pencarian muncul (fokus otomatis); ketuk lagi -> tutup.
+  3. KAMERA: ikon mic BARU di samping thumbnail galeri; ikon Daftar
+     (dua orang) hilang — pakai navigasi bawah "Daftar".
+  4. REKAM SUARA: ketuk mic -> kamera MATI (hemat baterai) + wave form
+     real-time bergerak; rekam/jeda/lanjut; Simpan -> beri nama; tutup ->
+     kamera hidup OTOMATIS.
+  5. REKAM VIDEO: mode VIDEO -> rana -> pil wave form amber bergerak di
+     bawah pratinjau selama merekam (bila mikrofon diizinkan).
+  6. Regresi: Mode Remote + Ruang Kendali tetap jalan (R54/R55).
+
+Selesai: 2026-10-28T10:08:27.853Z (exit 0)

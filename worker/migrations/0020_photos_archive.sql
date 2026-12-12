@@ -1,0 +1,11 @@
+-- R90: SAMPAH FOTO (soft delete) — kolom archived di photos: 0 = aktif,
+-- 1 = di sampah (disembunyikan dari galeri utama, masih tersimpan & tetap
+-- memakai kuota). Additif & aman: kolom baru NOT NULL DEFAULT 0 sehingga
+-- SEMUA foto lama otomatis aktif (tak ada yang tiba-tiba masuk sampah).
+--
+-- Alur: PATCH /api/photos/:id menerima { archived: 0|1 } (pola starred R50);
+-- trigger photos_upd (0001) otomatis menulis photo_changes sehingga SEMUA
+-- perangkat menyembunyikan/memulihkan item yang sama pada siklus sinkron
+-- berikutnya (feed /api/photos/changes membawa archived). Hapus permanen
+-- tetap lewat DELETE /api/photos/:id (berkas R2 + baris + kuota terbebaskan).
+ALTER TABLE photos ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;

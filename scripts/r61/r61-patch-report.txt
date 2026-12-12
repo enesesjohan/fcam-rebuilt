@@ -1,0 +1,100 @@
+== R61 PATCHER — batch 6a: rasa native + zoom gestural media di Detail ==
+Root: /opt/fcam-rebuilt (deteksi ROBUST via lokasi skrip (/opt/fcam-rebuilt/scripts/r61))
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 9 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 51 berkas ==
+[OK] GUARD lolos (51 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/pinchzoom.ts -> belum ada (create) -> pasang
+  src/lib/nativefeel.ts -> belum ada (create) -> pasang
+  src/main.tsx -> BASIS R60 (045406757fc21dc8) -> backup .r61 lalu timpa
+  index.html -> ASING (3d52b31aa8da45dd, 1151B) -> backup forensik asing-* lalu timpa
+  src/screens/GalleryScreen.tsx -> BASIS R60 (778efd22a6830aa9) -> backup .r61 lalu timpa
+  src/lib/settings.ts -> BASIS R60 (ff9b091328720bf1) -> backup .r61 lalu timpa
+  src/styles/app.css -> BASIS R60 (09bc3f141626c748) -> backup .r61 lalu timpa
+  tests/pinchzoom.test.ts -> belum ada (create) -> pasang
+  tests/nativefeel.test.ts -> belum ada (create) -> pasang
+
+Jeda 3 detik (R61_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [PASANG] src/lib/pinchzoom.ts (11656B, sha16 fe03e276e7377d66) — BARU — mesin zoom: fungsi murni (zoomAt poros-tetap, clampPan, pinchUpdate 2 jari, doubleTap 1x<->2,5x, settle karet-gelang, wheelFactor) + kelas PinchZoom (pointer events multi-jari, jangkar ulang pinch->pan, disambiguasi tap 260ms)
+  [PASANG] src/lib/nativefeel.ts (2409B, sha16 2c18429a6cd3935f) — BARU — blok gesture zoom halaman browser: gesturestart/gesturechange Safari + ctrl/cmd-roda desktop (non-passive, idempoten per dokumen)
+  [BACKUP] src/main.tsx -> .r61 (keep-first)
+  [PASANG] src/main.tsx (1049B, sha16 469bede2cea49c3d) — MODIF — pasang installNativeFeel() sekali saat bootstrap (rasa native)
+  [ASING] index.html disalin -> scripts/r61/asing/index.html.3d52b31a.asing
+  [BACKUP] index.html -> .r61 (keep-first)
+  [PASANG] index.html (1186B, sha16 034ed75983a4932f) — MODIF — meta viewport + maximum-scale=1, user-scalable=no (lapis 1 matikan pinch browser)
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r61 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (187234B, sha16 e20be20d4a22eca3) — MODIF — Detail: media foto/video dibungkus .dzvp/.dzst + mesin PinchZoom (efek pasang per jenis media, hardReset saat ganti item), tombol +/− + indikator zoom, usap antar-item R57 digerbang saat zoom aktif
+  [BACKUP] src/lib/settings.ts -> .r61 (keep-first)
+  [PASANG] src/lib/settings.ts (12700B, sha16 7abcfd5841894571) — MODIF — APP_VERSION 2.58 -> 2.59
+  [BACKUP] src/styles/app.css -> .r61 (keep-first)
+  [PASANG] src/styles/app.css (76158B, sha16 024bf8b6a8d91e0c) — MODIF — blok R61: html/body touch-action pan-x/pan-y + overscroll contain (lapis 2), .dzvp touch-action none (domain mesin zoom), .dzst origin 0 0, tombol .dzctl/.dzb/.dzlab
+  [PASANG] tests/pinchzoom.test.ts (5430B, sha16 da3bd04b95e5ec2d) — BARU — 19 uji fungsi murni mesin zoom (poros, klem, karet gelang, pinch 2 jari, pan, double-tap, wheel, settle)
+  [PASANG] tests/nativefeel.test.ts (3467B, sha16 924502bf79d28807) — BARU — 7 uji pemblokir gesture (pasang non-passive, gesture dicegah, ctrl-roda dicegah & gulir dibiarkan, idempoten, bongkar)
+
+== LANGKAH 4: vitest (219 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (219 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R61) ==
+[OK] bundel pasca-build byte-identik dgn referensi R61 — deterministik terbukti.
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / memuat meta maximum-scale=1 (fitur 1: pinch browser mati)
+  [OK] GET /assets/main-CC3iDX_C.js (bundel baru) (status 200)
+  [OK] bundel baru memuat versi 2.59
+  [OK] CSS baru memuat pan-x pan-y (touch-action global)
+  [OK] GET /api/system/status (status 200)
+  [OK] GET /api/folders tanpa sesi (401) — regresi R22+R59 (status 401)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+[OK] asap 10 titik lolos
+
+== RINGKASAN R61 ==
+Terpasang : 9 file
+Skip      : 0 file (sudah versi R61)
+Migrasi   : TIDAK ADA (R61 murni klien — nol perubahan skema/server)
+STATUS: SUKSES — rasa native + zoom gestural terpasang & terdeploy.
+
+Uji manual R61 (HP sentuh + PC):
+  1. FITUR 1 (rasa native): di aplikasi (tab browser ANDA), cubit layar
+     dengan 2 jari di BERBAGAI halaman (galeri, kamera, pengaturan) ->
+     halaman TIDAK boleh ikut membesar. Ketuk-dua-kali cepat -> tidak
+     boleh zoom. Gulir atas-bawah tetap normal. (Di PWA terpasang ini
+     memang sudah default; yang diuji = mode tab browser.)
+  2. FITUR 2 (zoom media): buka Detail sebuah FOTO -> cubit 2 jari di
+     foto -> membesar mengikuti titik cubitan; geser 1 jari saat zoom ->
+     foto bergeser (bukan pindah item); ketuk-dua-kali -> toggle 1x <->
+     2,5x; lepas di bawah 1x -> kembali 1x. Indikator "2,4x" pojok kanan-
+     atas; klik angka = reset; tombol +/− juga bisa.
+  3. VIDEO: buka Detail video -> cubit -> video membesar DAN TETAP JALAN;
+     kontrol pemutar tetap bisa diketuk. Tombol +/− bekerja juga.
+  4. ARBITRASI: saat BELUM zoom, usap kiri/kanan di media tetap PINDAH
+     ITEM (R57) dan panah ‹ › tetap jalan; pindah item -> zoom otomatis
+     kembali 1x. Tekan-tahan kartu di kisi (Quick Look R59) tetap normal.
+  5. PC: roda mouse di atas foto/video Detail = zoom (ctrl tidak perlu);
+     ctrl+roda di LUAR area media TIDAK zoom halaman (fitur 1).
+  6. AUDIO: tidak ada tombol zoom (memutar suara) — memang disengaja.
+  7. Regresi: dual pane R60 (klik kartu lain di kiri = panel berganti),
+     editor foto/video, catatan folder, WebM->MP4, Ruang Kendali, admin
+     memuat versi 2.59.
+
+Selesai: 2026-10-29T03:43:25.414Z (exit 0)

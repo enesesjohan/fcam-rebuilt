@@ -1,0 +1,14 @@
+== R21 FIX-1: forensik pra-perbaikan ==
+sharepages-r21.ts: 565 brs, 33785 B, sha 272d4b678da6f3fe4c1c26ba823855015d6f2ccac9944be7082c038a9b21f0cf
+r21-validation.ts: 21 brs, 1584 B, sha babdbb2366271115184809e35d3ea371526c554b950a710206a39b5032cc4fd7
+r21_patch.mjs: 360 brs, 17786 B, sha 83e9fe3a7663bec459d308886d970d8c469b9807c87666afc30b2ccdf12093e3
+sign SP : backtick=10 harap 10
+sign SP : api-prefix=3 harap 3
+sign VA : asterisk=5 harap 25
+sign PA : asterisk=4 harap 4
+sign PA : penanda-R21=65 harap 65
+CR: SP=0 VA=0 PA=0
+tab: SP=0 VA=0 PA=0
+== tulis sharepages-r21 dari base64 ==
+GAGAL: sha hasil dekode = 081a3f9d0de308a7b3889fcc850df6f98465e1d78465fdd83041564dcf368264 (harusnya 345331f5e9d8d2817195943eb0f007c9e4bf5425a9c110a5d4bbd534b1a46dac)
+Blok ini kepotong/keubah saat ditempel. Kirim laporan ini ke saya.

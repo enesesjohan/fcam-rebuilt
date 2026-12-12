@@ -1,0 +1,98 @@
+== R55 PATCHER — Ruang Kendali laptop (live view sisi pengendali) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 11 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 30 berkas ==
+[OK] GUARD lolos (30 berkas basis utuh — worker R53 + klien R54)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/livewatch.ts -> R55 TERPASANG -> skip (idempoten)
+  src/screens/ControlRoomScreen.tsx -> R55 TERPASANG -> skip (idempoten)
+  tests/livewatch.test.ts -> R55 TERPASANG -> skip (idempoten)
+  src/lib/api.ts -> R55 TERPASANG -> skip (idempoten)
+  src/App.tsx -> R55 TERPASANG -> skip (idempoten)
+  src/components/Sidebar.tsx -> R55 TERPASANG -> skip (idempoten)
+  src/lib/settings.ts -> R55 TERPASANG -> skip (idempoten)
+  src/styles/app.css -> ASING (fe92bcbda982dea5, 67133B) -> backup forensik asing-* lalu timpa
+  src/screens/GalleryScreen.tsx -> BASIS v2.52 (f421987e176b889a) -> backup .r55 lalu timpa
+  src/screens/CameraScreen.tsx -> BASIS v2.52 (271bb44f3b2fd0e3) -> backup .r55 lalu timpa
+  src/components/PhotoEditor.tsx -> BASIS v2.52 (bcb8f8203230a368) -> backup .r55 lalu timpa
+
+Jeda 3 detik (R55_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [ASING] src/styles/app.css disalin -> scripts/r55/asing/src_styles_app.css.fe92bcbd.asing
+  [BACKUP] .r55 sudah ada — dipertahankan (keep-first)
+  [PASANG] src/styles/app.css (68005B, sha16 a8fb71b96d791ebb) — MODIF — append CSS Ruang Kendali + R55-UI (btn 38px/seg 36px/btn.ico/pe-grid2) idempoten
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r55 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (163649B, sha16 071e938318c03c9f) — MODIF — R55-UI: aksi detail (Ubah/Favorit/Bagikan/Ekspor/Hapus salinan lokal/Hapus) & aksi batch Pilih jadi icon-only, nama di title/aria-label
+  [BACKUP] src/screens/CameraScreen.tsx -> .r55 (keep-first)
+  [PASANG] src/screens/CameraScreen.tsx (52996B, sha16 2ceffe5b33f31fca) — MODIF — R55-UI: 10 penjelasan Mode PRO (kemampuan perangkat s.d. watermark) pindah ke tombol info (i)
+  [BACKUP] src/components/PhotoEditor.tsx -> .r55 (keep-first)
+  [PASANG] src/components/PhotoEditor.tsx (16101B, sha16 3b87ce90c7eab8c8) — MODIF — R55-UI: FIX pegangan pangkas/rotate tak muncul (ukur ulang saat foto siap + ResizeObserver); slider Luruskan/Cerah/Kontras/Warna jadi 2 kolom
+
+== LANGKAH 4: vitest (136 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (136 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-BsQ96AKK.js (bundel baru) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — jalur fallback R55 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — jalur pratinjau R55 (status 401)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R55 ==
+Terpasang : 4 file
+Skip      : 7 file (sudah versi R55)
+STATUS: STATUS: SUKSES — R55 klien terpasang & terdeploy.
+
+Uji manual R55 (laptop + HP, workspace SAMA, login staf):
+  1. Laptop: muat ulang aplikasi -> sidebar kiri ada item baru "Ruang Kendali"
+     (ikon CCTV, di bawah Daftar) -> klik: layar Ruang Kendali terbuka,
+     pill status "MENUNGGU HP".
+  2. HP: layar Kamera -> aktifkan ikon Radio (Mode Remote) -> di laptop pill
+     berubah "SIAP" lalu "SIAR P2P" (atau "SIAR SNAPSHOT" bila P2P diblokir
+     NAT) dan tile CCTV menampilkan bidangan HP secara langsung.
+  3. Laptop: isi form (nama anak muncul saran; kelas terisi otomatis) ->
+     tekan tombol JEPRET besar -> HP memotret + getar -> pratinjau kecil
+     muncul di strip "Hasil jepretan"; foto lengkap masuk Galeri via HP.
+  4. Tutup tab/keluar layar Ruang Kendali -> HP menerima "Laptop menutup
+     sesi live" dan mode Remote mati otomatis (hemat baterai).
+  5. Regresi: jalur lama tetap jalan — tombol "Jepret Remote" di layar
+     Kamera laptop tetap berfungsi; e2e R53 tetap hijau bila dijalankan ulang.
+
+Uji manual R55-UI (perapian antarmuka):
+  6. Galeri -> buka 1 foto: baris aksi kini ICON SAJA (pensil/bintang/
+     bagikan/unduh/harddisk/hapus-merah) — arahkan kursor utk nama; ukuran
+     tombol lebih ramping. Mode Pilih: aksi batch juga icon-only.
+  7. Sunting foto: pratinjau + KOTAK PANGKAS + pegangannya LANGSUNG muncul
+     tanpa perlu buka devtools/resize (bug lama); slider Luruskan/Cerah/
+     Kontras/Warna kini 2 kolom.
+  8. Kamera -> panel Mode PRO: penjelasan panjang hilang dari tampilan,
+     kini ikon (i) kecil di samping tiap pengaturan — ketuk utk membaca;
+     panel jadi lebih ringkas, tombol segmen lebih kecil.
+  9. Cek visual: tombol putih/kuning di seluruh app lebih ramping (38px)
+     — termasuk tema FOCAS/Minimal/DSLR/Lumix dan opsi Mati/Nyala.
+
+Catatan: bila P2P tak jadian (jaringan kantor ketat), tile otomatis pakai
+mode snapshot — itu perilaku normal, bukan error.
+
+Selesai: 2026-10-28T05:57:24.861Z (exit 0)

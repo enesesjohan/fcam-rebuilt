@@ -1,0 +1,80 @@
+========================================================================
+R26 PATCHER - Baca teks di foto (OCR tesseract.js di perangkat)
+========================================================================
+  ROOT            : /opt/fcam-rebuilt
+  side models     : 8570d4aa
+  side ocr        : d84ef61b
+  side settings   : 8fe5af0f
+  side gallery    : 5fa28089
+Gerbang side file LOLOS (4 berkas payload utuh)
+========================================================================
+[1] GERBANG PRA-STATE
+  GUARD index.ts pasca-R24-B1 OK (d9075cbd)
+  GUARD photocopy.ts R23 OK
+  GUARD api.ts pasca-R23 OK
+  GUARD copyclip.ts pasca-R23 OK
+  GUARD audiostudio.ts basis OK (bda8c6d1)
+  GUARD types.ts basis OK (7a29692e)
+  GUARD app.css pasca-R24-B2 OK (R26 TIDAK menyentuh css)
+  GUARD cutout.ts pasca-R24-B2 OK
+  GUARD denoise.ts pasca-R25 OK (d3e236a9)
+  worker/src/models.ts        : sudah
+  src/lib/settings.ts         : sudah
+  src/screens/GalleryScreen   : sudah
+  src/lib/ocr.ts              : sudah
+Pra-state LOLOS (models sudah / settings sudah / gs sudah / ocr sudah)
+========================================================================
+[2] UNDUH ASET OCR TESSERACT
+  disk bebas: 210875 MB
+  tesseract.esm.min.js: sudah ada lokal, sha OK - lewati unduh
+  tesseract-worker.js: sudah ada lokal, sha OK - lewati unduh
+  tesseract-core-simd-lstm.wasm.js: sudah ada lokal, sha OK - lewati unduh
+  ind.traineddata.gz: sudah ada lokal, sha OK - lewati unduh
+========================================================================
+[3] PASANG BERKAS (R26 tidak menyentuh D1, tidak menyentuh app.css)
+  worker/src/models.ts sudah R26 - dilewati
+  src/lib/settings.ts sudah R26 - dilewati
+  src/screens/GalleryScreen.tsx sudah R26 - dilewati
+  src/lib/ocr.ts sudah R26 - dilewati
+  tidak ada yang perlu ditulis (run ulang idempoten)
+========================================================================
+[4] BUILD
+  npm run build OK (log r26-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r26-deploy.log)
+========================================================================
+[6] UNGGAH 4 ASET OCR KE R2
+  bucket R2: sekolah-lens-v2-photos
+  tesseract.esm.min.js: sudah terverifikasi lewat rute - lewati
+  tesseract-worker.js: sudah terverifikasi lewat rute - lewati
+  tesseract-core-simd-lstm.wasm.js: sudah terverifikasi lewat rute - lewati
+  ind.traineddata.gz: sudah terverifikasi lewat rute - lewati
+========================================================================
+[7] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                            -> 200  OK
+  GET  /api/share/ping              -> OK (r17.3)
+  POST /api/uploads/reserve         -> 403  OK (terlindungi)
+  GET  /api/folders                 -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy             -> 403  OK (regresi R23 aman)
+  GET  modnet-fp16 Range 1 MB       -> OK (regresi R24 aman, prefix 7c75a1c9)
+  GET  /api/models/ort.min.mjs      -> OK (367950 byte, MIME js, regresi R24 aman)
+  GET  /api/models/dfn3-bg.wasm R1MB-> OK (prefix sha cfd8b213, MIME wasm, regresi R25 aman)
+  GET  /api/models/dfn3-model...    -> OK (penuh 7983136 byte, regresi R25 aman)
+  GET  /api/models/tesseract.esm.min.js ........ -> OK (penuh 63220 byte, sha 64871d76, MIME text/javascript)
+  GET  /api/models/tesseract-worker.js ......... -> OK (penuh 111307 byte, sha 576b7df7, MIME text/javascript)
+  GET  /api/models/tesseract-core-simd-lstm.wasm.js  -> OK (penuh 3899472 byte, sha c58b46a4, MIME text/javascript)
+  GET  /api/models/ind.traineddata.gz .......... -> OK (penuh 1194182 byte, sha a8896d2f, MIME application/gzip)
+  GET  /api/models/tidak-ada.onnx   -> 404  OK (daftar putih)
+========================================================================
+[8] VERDICT
+  hash models.ts (worker) : 8570d4aaa3b7773e721715d0066c3746149c0da1dcec523e2d084b8a888e0f03
+  hash ocr.ts (klien)     : d84ef61bc84d086349303f5aed70b31ea5477cfe508725c894dd9834b4298f1a
+  pra-state : models sudah / settings sudah / gs sudah / ocr sudah
+  r2        : tesseract.esm.min.js=OK, tesseract-worker.js=OK, tesseract-core-simd-lstm.wasm.js=OK, ind.traineddata.gz=OK
+  asap      : semua OK
+VERDICT: SUKSES - R26 (BACA TEKS DI FOTO / OCR) TERPASANG & TERDEPLOY
+Lanjut: uji manual di HP/laptop (tutup-total app dulu): buka FOTO -> Detail -> "Baca teks di foto ini" -> tunggu -> teks muncul, bisa disalin.
+Versi aplikasi kini 2.24 (Pengaturan -> Informasi sistem).
+exit=0

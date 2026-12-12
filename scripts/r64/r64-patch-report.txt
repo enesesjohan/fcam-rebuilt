@@ -1,0 +1,122 @@
+== R64 PATCHER — batch 6d: super admin lintas workspace (lihat media semua workspace + salin EVERYTHING) ==
+Root: /opt/fcam-rebuilt (deteksi ROBUST via lokasi skrip (/opt/fcam-rebuilt/scripts/r64))
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 12 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 66 berkas ==
+[OK] GUARD lolos (66 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  worker/src/supercopy.ts -> belum ada (create) -> pasang
+  worker/src/adminmedia.ts -> belum ada (create) -> pasang
+  worker/migrations/0019_super_admin.sql -> belum ada (create) -> pasang
+  src/lib/superadmin.ts -> belum ada (create) -> pasang
+  tests/superadmin.test.ts -> belum ada (create) -> pasang
+  scripts/make-super-admin.mjs -> belum ada (create) -> pasang
+  worker/src/admin.ts -> BASIS R63 (f5b6a0e7afd46c53) -> backup .r64 lalu timpa
+  worker/src/index.ts -> BASIS R63 (51db438043fcff60) -> backup .r64 lalu timpa
+  worker/src/photocopy.ts -> BASIS R63 (2508d82b4c43245b) -> backup .r64 lalu timpa
+  src/admin/AdminApp.tsx -> BASIS R63 (1d1d6acc78884585) -> backup .r64 lalu timpa
+  src/admin/admin.css -> BASIS R63 (d031f2a779c14c15) -> backup .r64 lalu timpa
+  src/lib/settings.ts -> BASIS R63 (9002a0fb35b2078f) -> backup .r64 lalu timpa
+
+Jeda 3 detik (R64_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [PASANG] worker/src/supercopy.ts (5558B, sha16 2ef70303a2f94c31) — BARU — logika super admin MURNI (bebas siklus, pola gate.ts): parseCrossCopyBody (validasi bentuk + uuid + dedupe + max 10), crossCopyTotal (batas 250 MB), buildCopiedRow (scope EVERYTHING: seluruh metadata ikut, perangkat jadi Salinan admin, version 1), isSuper
+  [PASANG] worker/src/adminmedia.ts (12767B, sha16 fdda45a8c3e85fc6) — BARU — 5 rute super admin: GET photos (paginasi + filter folder), GET folders, GET thumb (R2/gudang malas), GET content (mediaGetSmart + Range utk video), POST /api/admin/cross-copy (kuota tujuan atomik + refund + checkRate + audit admin_cross_copy)
+  [PASANG] worker/migrations/0019_super_admin.sql (482B, sha16 cb37ec0627a433a4) — BARU — ALTER admins +super INTEGER DEFAULT 0 (semua admin lama otomatis jadi admin biasa; zero behavior change pra-promote)
+  [PASANG] src/lib/superadmin.ts (3316B, sha16 0a00b78a29b5f04c) — BARU — pembantu murni klien: adminThumbUrl/adminContentUrl, mediaKindLabel, parseSuperSession (toleran bentuk lama = false), crossCopySummary, selectedBytes, folderPathLabel (bertingkat + guard siklus)
+  [PASANG] tests/superadmin.test.ts (10423B, sha16 f6ae2b6bcbbc8b51) — BARU — 23 uji: parseCrossCopyBody (7), crossCopyTotal (2), buildCopiedRow (4), isSuper (1), klien label/URL (2), parseSuperSession (3), ringkasan & pilihan (4)
+  [PASANG] scripts/make-super-admin.mjs (3587B, sha16 107bf6af253d0e72) — BARU — jadikan SATU akun super admin (upsert super=1 + demote lain super=0; hash PBKDF2 persis admin.ts; baca PIN_PEPPER .dev.vars; --remote utk Cloudflare)
+  [BACKUP] worker/src/admin.ts -> .r64 (keep-first)
+  [PASANG] worker/src/admin.ts (29521B, sha16 66e15ffb52c28338) — MODIF — getAdmin +kolom super, requireSuper baru (403 super_required), login SELECT+respons super, session respons super (tab Media)
+  [BACKUP] worker/src/index.ts -> .r64 (keep-first)
+  [PASANG] worker/src/index.ts (5269B, sha16 cbe463680ae52ced) — MODIF — daftar adminMediaRoutes setelah adminSystemRoutes (nol konflik pola rute)
+  [BACKUP] worker/src/photocopy.ts -> .r64 (keep-first)
+  [PASANG] worker/src/photocopy.ts (8773B, sha16 8f1c001b33fd430b) — MODIF — export copyMedia (dipakai adminmedia) + copyThumb LINTAS-AKUN (srcAcc,srcId,dstAcc,dstId); pemakaian salin-staf tak berubah (akun sama dua kali)
+  [BACKUP] src/admin/AdminApp.tsx -> .r64 (keep-first)
+  [PASANG] src/admin/AdminApp.tsx (69544B, sha16 d996dee2e45cfc20) — MODIF — tab Media super-only: pemilih ws + filter folder, grid thumbnail centang + Muat lagi, panel salin (ws+folder tujuan), penampil media (img/video/audio + metadata + buka tab baru), AUDIT_LABEL + admin_cross_copy, footer privasi diperbarui
+  [BACKUP] src/admin/admin.css -> .r64 (keep-first)
+  [PASANG] src/admin/admin.css (6259B, sha16 1579910d047d6810) — MODIF — blok R64: .amedia-grid (auto-fill 118px), .amedia-cell (+.sel, centang absolut), .amedia-name, .amedia-audio, .amedia-bar, .amedia-view (media maks 62vh)
+  [BACKUP] src/lib/settings.ts -> .r64 (keep-first)
+  [PASANG] src/lib/settings.ts (13530B, sha16 4b43ecb06ec31a89) — MODIF — APP_VERSION 2.61 -> 2.62 + komentar R64
+
+== LANGKAH 4: vitest (292 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (292 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 5b: verifikasi bundel (byte-identik dgn build sandbox R64) ==
+[OK] bundel pasca-build byte-identik dgn referensi R64 — deterministik terbukti.
+     (app-DIDuDv14.js & app-CZFsTFfe.css identik dgn R63 = nol sentuhan aplikasi staf.)
+
+== LANGKAH 6: migrasi D1 (0019 super admin — SEBELUM deploy) ==
+$ npx wrangler d1 migrations apply sekolah-lens-v2 --remote
+[OK] LANGKAH 6: migrasi D1 (0019 super admin — SEBELUM deploy) sukses
+
+== LANGKAH 7: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 7: deploy (wrangler deploy) sukses
+
+== LANGKAH 8: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / memuat meta maximum-scale=1 (regresi R61: pinch browser mati)
+  [OK] GET /assets/main-C3Uekrzi.js (bundel staf baru) (status 200)
+  [OK] bundel staf memuat versi 2.62
+  [OK] bundel staf memuat gerbang perangkat (device_gate — regresi R63)
+  [OK] bundel staf memuat mode terbatas (banner — regresi R63)
+  [OK] bundel staf memuat gerbang keyboard sentuh (pointer: coarse — regresi R62)
+  [OK] CSS staf memuat banner gerbang (.gban — regresi R63)
+  [OK] CSS staf memuat gaya keyboard (.kbdk — regresi R62)
+  [OK] GET /assets/admin-Dm-FQ8eQ.js (bundel admin baru) (status 200)
+  [OK] bundel admin memuat salin lintas workspace (cross-copy — R64)
+  [OK] bundel admin memuat tab Media (Media lintas workspace — R64)
+  [OK] CSS admin memuat grid media (.amedia — R64)
+  [OK] GET /api/system/status (status 200)
+  [OK] GET /api/device/gate tanpa sesi (401) — regresi R63 (status 401)
+  [OK] GET /api/folders tanpa sesi (401) — regresi R22+R59 (status 401)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/live/snapshot tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /api/admin/session tanpa sesi (401) — R64 (status 401)
+  [OK] GET /api/admin/workspaces/:id/photos tanpa sesi (401) — R64 (status 401)
+  [OK] GET /api/admin/workspaces/:id/folders tanpa sesi (401) — R64 (status 401)
+  [OK] POST /api/admin/cross-copy tanpa sesi (401) — R64 (status 401)
+[OK] asap 22 titik lolos
+
+== RINGKASAN R64 ==
+Terpasang : 12 file
+Skip      : 0 file (sudah versi R64)
+Migrasi   : 0019_super_admin.sql (admins.super DEFAULT 0 — semua admin lama jadi admin biasa)
+STATUS: SUKSES — super admin lintas workspace terpasang & terdeploy.
+
+LANGKAH PASCA-DEPLOY (sekali saja — jadikan SATU akun super admin):
+  1. Di VPS: node scripts/make-super-admin.mjs admin SANDIBARU --remote
+     (ganti SANDIBARU min 10 karakter; akun admin lain otomatis jadi biasa)
+  2. Buka /admin -> masuk dgn akun itu -> tab "Media" muncul.
+
+Uji manual R64:
+  1. TAB MEDIA: pilih workspace -> grid thumbnail tampil; klik gambar ->
+     media asli terbuka (foto/video bisa diputar & digeser/audio).
+  2. SALIN LINTAS: centang maks 10 berkas -> "Salin ke workspace lain..." ->
+     pilih tujuan (+ folder opsional) -> Salin sekarang -> jumlah tersalin;
+     cek di aplikasi staf workspace TUJUAN (foto baru muncul setelah sync).
+  3. KUOTA: usedBytes workspace TUJUAN naik (tabel Workspace); sumber utuh.
+  4. ADMIN BIASA: login dgn akun admin lain (make-admin.mjs) -> TIDAK ada
+     tab Media; GET rute media admin => 403 super_required.
+  5. LOG: tab Keamanan > log aktivitas -> "Salin lintas workspace (super
+     admin)" tergabung ke workspace tujuan.
+  6. BATAS: >10 berkas / >250 MB => ditolak dgn pesan; kuota tujuan
+     kurang => 413 dgn nama workspace.
+  7. Regresi: gerbang R63 (mode terbatas), keyboard R62, pinch R61,
+     dual pane R60, admin memuat versi 2.62.
+
+Selesai: 2026-10-29T05:38:51.322Z (exit 0)

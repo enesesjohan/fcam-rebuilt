@@ -1,0 +1,7 @@
+-- r92: kolom tambahan untuk mode DJN resmi (diterapkan idempoten oleh r92.sh;
+-- kolom dibuat HANYA bila belum ada — jalankan manual tidak wajib).
+-- ALTER TABLE smart_config ADD COLUMN mode TEXT NOT NULL DEFAULT 'djn';
+-- ALTER TABLE smart_config ADD COLUMN secret TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE smart_config ADD COLUMN school_id TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE smart_config ADD COLUMN tahun_ajaran TEXT NOT NULL DEFAULT '';
+-- ALTER TABLE smart_config ADD COLUMN semester TEXT NOT NULL DEFAULT '';

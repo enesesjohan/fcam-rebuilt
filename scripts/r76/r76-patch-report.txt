@@ -1,0 +1,66 @@
+== R76 PATCHER — KAMERA FULL NATIVE (jembatan web + cabang useCamera/CameraScreen/livecast) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 6 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 62 berkas ==
+[OK] GUARD lolos (62 berkas — status v2.73 utuh di luar 6 berkas R76)
+
+== GERBANG 2c: syarat basis = pasca-R75 (v2.73) ==
+  settings.ts sha16 1d60201b8a9f3684 -> v2.74 (R76 sudah terpasang — re-run)
+
+== GERBANG 2b: precheck per berkas (basis v2.73 / re-run v2.74) ==
+  src/camera/useCamera.ts -> R76 TERPASANG -> skip (idempoten)
+  src/screens/CameraScreen.tsx -> R76 TERPASANG -> skip (idempoten)
+  src/lib/livecast.ts -> R76 TERPASANG -> skip (idempoten)
+  src/lib/settings.ts -> R76 TERPASANG -> skip (idempoten)
+  src/lib/nativecam.ts -> R76 TERPASANG -> skip (idempoten)
+  tests/native-cam.test.ts -> R76 TERPASANG -> skip (idempoten)
+
+Jeda 3 detik (R76_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+
+== LANGKAH 4: vitest (400 uji — 377 warisan + 23 native-cam, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (400 uji — 377 warisan + 23 native-cam, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi (11 titik) ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-Dt1f2xt3.js (bundel baru v2.74) (status 200)
+  [OK] GET /sw.js (harus v17, tak berubah) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/auth/login Origin native -> BUKAN bad_origin (regresi R74b) (status 401, error=invalid_credentials)
+  [OK] POST /api/auth/login Origin ASING -> tetap 403 bad_origin (negatif) (status 403, error=bad_origin)
+  [OK] OPTIONS preflight Origin native -> 204 (regresi R74) (status 204)
+  [OK] GET /api/branding Origin native -> 200 + ACAO (regresi R74) (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /admin halaman (200) (status 200)
+[OK] asap 11 titik lolos
+
+== RINGKASAN R76 ==
+Terpasang : 0 file
+Skip      : 6 file (sudah versi R76)
+STATUS: SUKSES — R76 terpasang & terdeploy (v2.74).
+
+CARA MERASAKAN HASILNYA:
+  * PWA web: NOL perubahan (jalur kamera web tetap — ini memang sesi utk APK).
+  * APK: jalankan BLOK-R76-APK di root@aftek -> APK #4 (aset v2.74 + plugin
+    NativeCam CameraX). Instal di HP, uji foto + video + lampu + zoom + ketuk-fokus.
+
+Rollback: utk tiap berkas MODIF: cp <berkas>.r76 <berkas>; rm src/lib/nativecam.ts tests/native-cam.test.ts; npm run build && npx wrangler deploy.
+
+Selesai: 2026-11-02T08:08:02.637Z (exit 0)

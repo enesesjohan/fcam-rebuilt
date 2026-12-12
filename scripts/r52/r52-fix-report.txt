@@ -1,0 +1,262 @@
+== R52 v2c: penyembuh - angkat heic.ts sisa lama + jalankan patcher v2b ==
+== gerbang 1: 3 berkas ganti (sisa lama akan ditimpa versi resmi oleh patcher) ==
+  src/lib/photos.ts: sisa R52 lama (fa2048b012243ec1, 28896 B) - akan ditimpa versi resmi oleh patcher
+  src/lib/settings.ts: sisa R52 lama (be17884b73b55cd5, 11099 B) - akan ditimpa versi resmi oleh patcher
+  src/screens/GalleryScreen.tsx: sisa R52 lama (9c053f4aba487690, 162771 B) - akan ditimpa versi resmi oleh patcher
+== gerbang 2: heic.ts + 6 berkas baru R52 ==
+  src/lib/heic.ts: sisa R52 lama (087d24fa52d4602b, 2019 B) - dicadangkan lalu diangkat
+  src/lib/kolase.ts: hilang OK
+  src/lib/a4export.ts: hilang OK
+  src/components/KolaseMaker.tsx: hilang OK
+  src/components/A4ExportDialog.tsx: hilang OK
+  public/heic/libheif-bundle.mjs: hilang OK
+  public/heic/LICENSE: hilang OK
+== gerbang 3: patcher + 13 side file payload (payload tidak diunduh ulang) ==
+  patcher sha OK (5ba44bd438ce421e) + 13 side file ada (sha diperiksa patcher) OK
+  heic.ts sisa lama -> scripts/r52/sisa-r52lama/heic.ts.sisa-lama + diangkat OK
+
+== jalankan patcher r52_patch.mjs (heap 1024 MB; total +-3-6 menit - jangan diputus) ==
+========================================================================
+R52 PATCHER - Media Pro: HEIC otomatis (WASM self-hosted) + Kolase 1:1 + Ekspor A4 300 DPI + WebP hemat (target v2.51; KLIEN SAJA - 6 ganti + 7 BARU, tanpa migrasi)
+========================================================================
+Gerbang side file LOLOS (13 berkas payload utuh, sha OK)
+  GUARD worker/src/index.ts        OK (d9075cbd, pasca-R24-B1)
+  GUARD worker/src/models.ts       OK (7dd1d67d, pasca-R28)
+  GUARD worker/src/env.ts          OK (79e5cc9a, pasca-R22)
+  GUARD worker/src/util.ts         OK (1e1dac13, pasca-R23)
+  GUARD worker/src/mediastore.ts   OK (73480530, pasca-R28)
+  GUARD worker/src/media.ts        OK (b62c2815, pasca-R25)
+  GUARD src/lib/pwa.ts             OK (b8dcc536, pasca-R29)
+  GUARD src/lib/photoeditor.ts     OK (0b760468, Rilis-39 editor foto)
+  GUARD src/components/PhotoEditor.tsx OK (bcb8f820, Rilis-39 editor foto)
+  GUARD src/lib/copyclip.ts        OK (cafa7830, pasca-R23)
+  GUARD src/lib/audiostudio.ts     OK (bda8c6d1, R20-R22)
+  GUARD src/lib/cutout.ts          OK (a58becbb, pasca-R24-B2)
+  GUARD src/lib/denoise.ts         OK (d3e236a9, pasca-R25)
+  GUARD src/lib/ocr.ts             OK (d84ef61b, R26 mesin OCR)
+  GUARD src/lib/db.ts              OK (84172009, basis IDB utama v3)
+  GUARD src/lib/blobstore.ts       OK (fda33d09, pra-R47)
+  GUARD src/lib/ocrcorpus.ts       OK (3287ccb9, R30 korpus OCR)
+  GUARD src/lib/phash.ts           OK (5a47ea59, R31 indeks pHash)
+  GUARD src/lib/semantic.ts        OK (23f1d29f, Rilis-32 label pintar)
+  GUARD src/lib/slabels.ts         OK (7aad87c7, Rilis-32 label pintar)
+  GUARD src/lib/sstats.ts          OK (43d1b673, Rilis-33 dasbor)
+  GUARD src/lib/localclean.ts      OK (151c9b9c, Rilis-34 bersih salinan)
+  GUARD src/components/Dialog.tsx  OK (2a1f4936, Rilis-36 tombol X/Esc)
+  GUARD src/components/InfoDot.tsx OK (4b52f1ba, Rilis-36 ikon info)
+  GUARD src/components/AudioRecorder.tsx OK (72664a3f, Rilis-36 rekam audio)
+  GUARD src/camera/useCamera.ts    OK (bf41e1db, Rilis-40 kamera 30fps)
+  GUARD src/lib/videostudio.ts     OK (ce32dbfb, Rilis-40 cap ladder)
+  GUARD src/components/SystemInfoModal.tsx OK (2e42efd5, Rilis-40 seksi video)
+  GUARD worker/migrations/0009_video_profile.sql OK (4411d26f, Rilis-40 migrasi (SUDAH diterapkan))
+  GUARD src/lib/videoeditor.ts     OK (f76545fd, Rilis-41 editor video)
+  GUARD src/components/VideoEditor.tsx OK (af7a8d2a, Rilis-41 editor video)
+  GUARD worker/migrations/0010_device_sessions.sql OK (ba2d3c1d, Rilis-42 migrasi (SUDAH diterapkan))
+  GUARD src/components/LockScreen.tsx OK (b414d994, Rilis-43 kunci layar)
+  GUARD worker/migrations/0011_device_projects.sql OK (6ae1a0a7, Rilis-44 migrasi (SUDAH diterapkan))
+  GUARD src/screens/AuthScreen.tsx OK (7569b05f, Rilis-44 deviceId login)
+  GUARD src/screens/ListsScreen.tsx OK (e8a83974, Rilis-44 project dibatasi)
+  GUARD src/lib/devicelock.ts      OK (cdaeec97, Rilis-46 fix loop kunci layar)
+  GUARD src/lib/update.ts          OK (3bf601ec, Rilis-46 cek pembaruan (BARU R46))
+  GUARD src/lib/search.ts          OK (6b40cdce, karya R47 terpasang)
+  GUARD shared/validation.ts       OK (e639207e, karya R47 terpasang)
+  GUARD shared/filename.ts         OK (784a68cd, karya R47 terpasang)
+  GUARD src/screens/ReviewScreen.tsx OK (5efdd77a, karya R47 terpasang)
+  GUARD worker/src/photocopy.ts    OK (8aa86c60, karya R47 terpasang)
+  GUARD worker/migrations/0012_photo_extra_names.sql OK (688fba07, karya R47 terpasang (migrasi SUDAH diterapkan))
+  GUARD src/styles/tokens.css      OK (19b787c1, karya R48 terpasang)
+  GUARD src/main.tsx               OK (04540675, karya R48 terpasang)
+  GUARD src/screens/CameraScreen.tsx OK (3e83b8fd, karya R49 terpasang)
+  GUARD worker/src/uploads.ts      OK (1931f4d7, karya R49 terpasang)
+  GUARD worker/migrations/0013_device_capture_policy.sql OK (4b43a5e0, karya R49 terpasang (migrasi SUDAH diterapkan))
+  GUARD src/lib/types.ts           OK (5f64b170, karya R50 terpasang)
+  GUARD src/lib/api.ts             OK (eb72fb0a, karya R50 terpasang)
+  GUARD src/lib/merge.ts           OK (e62cd437, karya R50 terpasang)
+  GUARD src/lib/sync.ts            OK (7d3801df, karya R50 terpasang)
+  GUARD worker/src/sync.ts         OK (f9d8cafb, karya R50 terpasang)
+  GUARD src/components/PreCapForm.tsx OK (7c2aad51, karya R50 terpasang)
+  GUARD src/lib/precaphist.ts      OK (7d9908bd, karya R50 terpasang (BARU R50))
+  GUARD worker/migrations/0014_photo_starred.sql OK (332fc950, karya R50 terpasang (migrasi SUDAH diterapkan))
+  GUARD worker/src/auth.ts         OK (a65cbdf7, karya R51 terpasang (dasbor/ban/laporan di sisi server))
+  GUARD worker/src/admin.ts        OK (f5b6a0e7, karya R51 terpasang (rute admin baru))
+  GUARD src/lib/csv.ts             OK (c7652321, karya R51 terpasang (BARU R51 - ekspor CSV))
+  GUARD worker/migrations/0015_device_ban_login_log.sql OK (0c76678a, karya R51 terpasang (migrasi SUDAH diterapkan))
+  GUARD src/admin/AdminApp.tsx     OK (1ebc96f3, karya UI1 terpasang (admin ber-tab))
+  GUARD src/admin/admin.css        OK (d031f2a7, karya UI1 terpasang (admin ber-tab))
+  GUARD src/styles/app.css         OK (c30592d7, karya UI1 terpasang (nol CSS baru R52))
+  GUARD src/components/BottomNav.tsx OK (e1c6fe92, karya UI1 terpasang (navigasi ramping))
+  GUARD src/components/Sidebar.tsx OK (a716d5ab, karya UI1 terpasang (sidebar PC))
+  src/lib/compression.ts        : basis
+  src/lib/photos.ts sha = fa2048b012243ec1 (tak dikenal)
+  PERHATIAN: src/lib/photos.ts berisi versi ASING (fa2048b012243ec1, 28896 byte) - salinan: scripts/r52/asing-src__lib__photos.ts
+  src/lib/photos.ts             : asing
+  src/lib/settings.ts sha = be17884b73b55cd5 (tak dikenal)
+  PERHATIAN: src/lib/settings.ts berisi versi ASING (be17884b73b55cd5, 11099 byte) - salinan: scripts/r52/asing-src__lib__settings.ts
+  diff vs scripts/r52/settings-r52.ts (maks 60 baris pertama):
+    | --- /opt/fcam-rebuilt/scripts/r52/settings-r52.ts	1970-01-01 07:00:00.000000000 +0700
+    | +++ /opt/fcam-rebuilt/src/lib/settings.ts	2026-10-27 22:52:26.744364612 +0700
+    | @@ -1,4 +1,4 @@
+    | -export const APP_VERSION = '2.51'; // R52: HEIC auto-konversi WASM self-hosted + kolase 1:1 + ekspor A4 300 DPI + format foto hemat WebP; 2.50 = UI1 tampilan PC & lanskap dirapikan + admin ber-tab
+    | +export const APP_VERSION = '2.51'; // R52: ekspor A4 300 DPI + kolase 1:1 dari pilihan galeri + impor HEIC (mesin di-host sendiri); 2.50 = UI1 perapian PC & lanskap + admin ber-tab + pintasan admin + tombol galeri ikon-saja
+    |  export type Theme = 'dark' | 'light' | 'auto';
+    |  export interface PendingChild { name: string; className: string }
+    |  /** R47: persenjataan pra-jepret — pilihan anak & kegiatan SEBELUM memotret.
+    | @@ -83,7 +83,6 @@
+    |    pro: ProSettings;
+    |    ai: AiModules; // R35: saklar modul AI (per perangkat)
+    |    videoProfile: 'a' | 'b' | 'c'; // R40: profil kompresi video per perangkat (dibatasi admin workspace)
+    | -  photoWebp: boolean; // R52: format foto hemat WebP per perangkat (kompresi foto jadi .webp, ±12-30% lebih kecil; server menerima image/webp)
+    |    uiScale: UiScale; // R48: skala tampilan teks/tombol (per perangkat)
+    |    adminShortcut: boolean; // UI1: tampilkan pintasan "Halaman Admin" di menu Lainnya (HP) & sidebar (PC) — khusus perangkat admin, default nonaktif
+    |  }
+    | @@ -98,7 +97,7 @@
+    |    geo: false, wmOn: false, watermark: '', camTheme: 'focas',
+    |  };
+    |  
+    | -const DEFAULTS: Settings = { theme: 'dark', facing: 'environment', grid: false, activityName: '', lastCode: '', pendingChild: null, preCap: null, seq: true, pro: DEFAULT_PRO, ai: { ...DEFAULT_AI }, videoProfile: 'a', photoWebp: false, uiScale: 'normal', adminShortcut: false };
+    | +const DEFAULTS: Settings = { theme: 'dark', facing: 'environment', grid: false, activityName: '', lastCode: '', pendingChild: null, preCap: null, seq: true, pro: DEFAULT_PRO, ai: { ...DEFAULT_AI }, videoProfile: 'a', uiScale: 'normal', adminShortcut: false };
+    |  
+    |  /** R47: bersihkan persenjataan pra-jepret dari localStorage lama/rusak agar selalu valid. */
+    |  function sanitizePreCap(v: unknown): PreCap | null {
+    | @@ -121,11 +120,6 @@
+    |    return v === true;
+    |  }
+    |  
+    | -/** R52: bersihkan saklar WebP dari luar (localStorage lama / rusak) — nonaktif bawaan. */
+    | -function sanitizePhotoWebp(v: unknown): boolean {
+    | -  return v === true;
+    | -}
+    | -
+    |  /** R48: bersihkan skala tampilan dari luar (localStorage lama / rusak) — Normal bawaan. */
+    |  function sanitizeUiScale(v: unknown): UiScale {
+    |    return UI_SCALES.includes(v as UiScale) ? (v as UiScale) : 'normal';
+    | @@ -163,7 +157,7 @@
+    |  export function loadSettings(): Settings {
+    |    try {
+    |      const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+    | -    return { ...DEFAULTS, ...raw, pro: sanitizePro(raw.pro), ai: sanitizeAi(raw.ai), videoProfile: sanitizeVideoProfile(raw.videoProfile), photoWebp: sanitizePhotoWebp(raw.photoWebp), preCap: sanitizePreCap(raw.preCap), uiScale: sanitizeUiScale(raw.uiScale), adminShortcut: sanitizeAdminShortcut(raw.adminShortcut) };
+    | +    return { ...DEFAULTS, ...raw, pro: sanitizePro(raw.pro), ai: sanitizeAi(raw.ai), videoProfile: sanitizeVideoProfile(raw.videoProfile), preCap: sanitizePreCap(raw.preCap), uiScale: sanitizeUiScale(raw.uiScale), adminShortcut: sanitizeAdminShortcut(raw.adminShortcut) };
+    |    } catch { return { ...DEFAULTS }; }
+    |  }
+    |  export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* */ } }
+    | 
+  src/lib/settings.ts           : asing
+  src/App.tsx                   : basis
+  src/screens/GalleryScreen.tsx sha = 9c053f4aba487690 (tak dikenal)
+  PERHATIAN: src/screens/GalleryScreen.tsx berisi versi ASING (9c053f4aba487690, 162771 byte) - salinan: scripts/r52/asing-src__screens__GalleryScreen.tsx
+  src/screens/GalleryScreen.tsx : asing
+  src/screens/SettingsScreen.tsx: basis
+  src/lib/heic.ts               : hilang
+  src/lib/kolase.ts             : hilang
+  src/lib/a4export.ts           : hilang
+  src/components/KolaseMaker.tsx: hilang
+  src/components/A4ExportDialog.tsx: hilang
+  public/heic/libheif-bundle.mjs: hilang
+  public/heic/LICENSE           : hilang
+CATATAN R52: 3 berkas versi asing disimpan lalu AKAN DITIMPA versi R52: src/lib/photos.ts, src/lib/settings.ts, src/screens/GalleryScreen.tsx
+Pra-state LOLOS
+========================================================================
+[2] PASANG 13 BERKAS (R52: 6 ganti + 7 BARU - semua sisi klien, tanpa migrasi)
+  src/lib/compression.ts -> R52 (cadangan .r52)
+  src/lib/photos.ts -> R52 (cadangan .r52)
+  src/lib/settings.ts -> R52 (cadangan .r52)
+  src/App.tsx -> R52 (cadangan .r52)
+  src/screens/GalleryScreen.tsx -> R52 (cadangan .r52)
+  src/screens/SettingsScreen.tsx -> R52 (cadangan .r52)
+  src/lib/heic.ts (BARU) -> R52 (cadangan .r52)
+  src/lib/kolase.ts (BARU) -> R52 (cadangan .r52)
+  src/lib/a4export.ts (BARU) -> R52 (cadangan .r52)
+  src/components/KolaseMaker.tsx (BARU) -> R52 (cadangan .r52)
+  src/components/A4ExportDialog.tsx (BARU) -> R52 (cadangan .r52)
+  public/heic/libheif-bundle.mjs (BARU, 1,46 MB) -> R52 (cadangan .r52)
+  public/heic/LICENSE (BARU) -> R52 (cadangan .r52)
+  src/lib/compression.ts terpasang: hash OK (107154a6)
+  src/lib/photos.ts terpasang: hash OK (332a50a5)
+  src/lib/settings.ts terpasang: hash OK (2252056a)
+  src/App.tsx terpasang: hash OK (9b77d8b7)
+  src/screens/GalleryScreen.tsx terpasang: hash OK (f421987e)
+  src/screens/SettingsScreen.tsx terpasang: hash OK (baa185c6)
+  src/lib/heic.ts (BARU) terpasang: hash OK (a8f02ea5)
+  src/lib/kolase.ts (BARU) terpasang: hash OK (36f031e8)
+  src/lib/a4export.ts (BARU) terpasang: hash OK (ae7c7f3d)
+  src/components/KolaseMaker.tsx (BARU) terpasang: hash OK (bf8fa866)
+  src/components/A4ExportDialog.tsx (BARU) terpasang: hash OK (f3252bd1)
+  public/heic/libheif-bundle.mjs (BARU, 1,46 MB) terpasang: hash OK (8363e27a)
+  public/heic/LICENSE (BARU) terpasang: hash OK (fa81ce65)
+========================================================================
+[3] BUILD
+  npm run build OK (log r52-build.log)
+========================================================================
+[4] DEPLOY
+  npx wrangler deploy OK (log r52-deploy.log)
+========================================================================
+[5] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                            -> 200  OK
+  GET  / memuat bundel /assets/     -> OK (bundel baru terpasang)
+  GET  /sw.js                       -> 200  OK (service worker)
+  GET  /api/share/ping              -> OK (r17.3)
+  POST /api/uploads/reserve         -> 403  OK (terlindungi)
+  GET  /api/folders                 -> 401  OK (regresi R22 aman)
+  POST /api/photos/copy             -> 403  OK (regresi R23 aman)
+  GET  /api/auth/session          -> 401  OK (rute sesi hidup + terlindungi - R42)
+  GET  /admin (bundel admin baru)    -> 200  OK (memuat admin-DJF99AbL.js - R52)
+  GET  / bundel utama R52            -> GAGAL: bundel lama masih terpasang
+  GET  /heic/libheif-bundle.mjs       -> OK (1461926 byte, text/javascript, self-hosted)
+  GET  /heic/LICENSE                  -> 200  OK (lisensi libheif tersedia)
+  GET  /api/admin/dashboard          -> 401  OK (regresi R51 aman)
+  GET  /api/admin/login-log          -> 401  OK (regresi R51 aman)
+  GET  /api/admin/device-bans        -> 401  OK (regresi R51 aman)
+  GET  /api/projects               -> 401  OK (rute project+delegasi hidup + terlindungi - R44/R49)
+  GET  /s (halaman staf R17)        -> 200 text/html  OK (mesin tautan tetap hidup - R47)
+  GET  modnet-fp16 Range 1 MB       -> OK (regresi R24 aman, prefix 7c75a1c9)
+  GET  /api/models/ort.min.mjs      -> OK (367950 byte, MIME js, regresi R24 aman)
+  GET  /api/models/dfn3-bg.wasm R1MB-> OK (prefix sha cfd8b213, MIME wasm, regresi R25 aman)
+  GET  /api/models/dfn3-model...    -> OK (penuh 7983136 byte, regresi R25 aman)
+  GET  /api/models/tesseract.esm.min.js ........ -> OK (penuh 63220 byte, sha 64871d76, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/tesseract-worker.js ......... -> OK (penuh 111307 byte, sha 576b7df7, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/tesseract-core-simd-lstm.wasm.js  -> OK (penuh 3899472 byte, sha c58b46a4, MIME text/javascript, regresi R26 aman)
+  GET  /api/models/ind.traineddata.gz .......... -> OK (penuh 1194182 byte, sha a8896d2f, MIME application/gzip, regresi R26 aman)
+  GET  /api/models/transformers.min.js ......... -> OK (penuh 586230 byte, sha 8d6716d9, MIME text/javascript, regresi R27 aman)
+  GET  /api/models/e5/config.json .............. -> OK (penuh 658 byte, sha cb994552, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/tokenizer_config.json .... -> OK (penuh 443 byte, sha a1d6bc87, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/tokenizer.json ........... -> OK (penuh 17082730 byte, sha 0b44a9d7, MIME application/json, regresi R27 aman)
+  GET  /api/models/e5/onnx/model_quantized.onnx  -> OK (Range 1 MB, prefix 6b8f1e5c, total 118308185, MIME application/octet-stream, regresi R27 aman)
+  GET  /api/models/ort-wasm-simd-threaded.asyncify.mjs  -> OK (penuh 53057 byte, sha 3d1c8599, MIME text/javascript, R28 aman)
+  GET  /api/models/ort-wasm-simd-threaded.asyncify.wasm  -> OK (Range 1 MB, prefix d94a2893, total 26781914, MIME application/wasm, R28 aman)
+  GET  /api/models/e5 (datar)       -> 404  OK (bukan nama datar)
+  GET  /api/models/e5/bukan-list.js -> 404  OK (daftar putih e5)
+  GET  /api/models/tidak-ada.onnx   -> 404  OK (daftar putih)
+========================================================================
+[6] VERDICT
+  hash src/lib/compression.ts        : 107154a600130e17
+  hash src/lib/photos.ts             : 332a50a51253c4e8
+  hash src/lib/settings.ts           : 2252056af601f7f4
+  hash src/App.tsx                   : 9b77d8b7f3bc5bcc
+  hash src/screens/GalleryScreen.tsx : f421987e176b889a
+  hash src/screens/SettingsScreen.tsx: baa185c69817c16a
+  hash src/lib/heic.ts               : a8f02ea525d8dab7
+  hash src/lib/kolase.ts             : 36f031e8a3c09036
+  hash src/lib/a4export.ts           : ae7c7f3d736289a2
+  hash src/components/KolaseMaker.tsx: bf8fa8661b857a84
+  hash src/components/A4ExportDialog.tsx: f3252bd14be4c7a4
+  hash public/heic/libheif-bundle.mjs: 8363e27add6c587b
+  hash public/heic/LICENSE           : fa81ce652315b013
+  pra-state : compression.ts=basis, photos.ts=asing, settings.ts=asing, App.tsx=basis, GalleryScreen.tsx=asing, SettingsScreen.tsx=basis, heic.ts=hilang, kolase.ts=hilang, a4export.ts=hilang, KolaseMaker.tsx=hilang, A4ExportDialog.tsx=hilang, libheif-bundle.mjs=hilang, LICENSE=hilang
+  asap      : CATATAN: / masih memuat bundel lama (bukan R52)
+VERDICT: SUKSES (DENGAN CATATAN) - R52 (HEIC OTOMATIS + KOLASE 1:1 + EKSPOR A4 300 DPI + WEBP HEMAT) TERPASANG & TERDEPLOY
+ 1. HEIC: HP Android -> Galeri -> Impor -> pilih foto .heic dari iPhone (kirim via Bluetooth/file manager) -> terimpor sebagai JPEG (notifikasi "Foto HEIC iPhone diubah otomatis..."); pengubah +-1,5 MB diunduh SEKALI lalu tersimpan.
+ 2. HEIC gagal jujur: bila berkas HEIC rusak, muncul pesan "Gagal membaca foto HEIC..." + saran (bukan gagal diam-diam); di iPhone asli, HEIC dibaca NATIF tanpa unduhan.
+ 3. Kolase: mode Pilih -> pilih 2-12 FOTO -> tombol "Kolase" -> pratinjau persegi live -> atur ukuran/jarak/latar -> "Buat kolase" -> foto baru muncul di galeri akar + antre unggah; foto asli tetap utuh.
+ 4. Kolase jujur: pilih 1 foto saja -> tombol tetap bisa dibuka tapi jelas utk multi-foto; pilih campuran foto+video -> video dilewati dengan catatan; sumber harus tersedia (lokal/Cloud).
+ 5. A4: mode Pilih -> 1-30 foto -> tombol "A4" -> pilih tata letak 1/2/4/8 per lembar -> "Buat N lembar A4" -> ZIP/JPEG terunduh; buka berkas -> 2480x3508 px; cek properti berkas di penampil -> 300 DPI (JFIF).
+ 6. A4 menu konteks: tekan-tahan / klik-kanan satu foto -> "Ekspor A4 300 DPI..." -> dialog yang sama dengan 1 foto.
+ 7. WebP MATI (bawaan): impor foto -> hasil tetap JPEG (perilaku lama). Nyalakan di Pengaturan -> Kamera -> "Format foto hemat - WebP" -> impor foto baru -> periksa Detail: berkas .webp lebih kecil; foto LAMA tidak berubah.
+ 8. WebP jujur: matikan saklar kembali -> foto berikutnya kembali JPEG; transparan PNG terjaga saat WebP aktif.
+ 9. Regresi: kamera, daftar anak, ulas foto, editor foto/video, potong latar, favorit, anti-dobel, kunci layar, PWA /sw.js 200, versi aplikasi 2.51 (Pengaturan -> Perangkat -> Informasi aplikasi).
+10. Fitur lama tetap: UI1 admin ber-tab + PC/lanskap, R51 dasbor/CSV/ban, R50 favorit+anti-dobel, R49 delegasi, R48 skala, R47 pra-jepret, R46 kunci layar, R40 profil video.
+Setelah uji: antrean berikutnya menyusul (media view tombol ikon-saja + laporan uji manual tertunda).
+Laporan: /opt/fcam-rebuilt/scripts/r52/r52-patch-report.txt
+
+BLOK-R52 v2c SELESAI - target v2.51. Laporan: scripts/r52/r52-patch-report.txt + r52-fix-report.txt
+Lanjut uji manual 10 poin (daftar di VERDICT patcher di atas) - butuh HP Android (HEIC) + beberapa foto anak (kolase/A4).

@@ -1,0 +1,29 @@
+import { requireAuth } from './auth';
+import { json, now, route, uuid } from './util';
+
+const TTL = 60_000; // perintah hangus setelah 1 menit tak terpakai
+
+export const shutterRoutes = [
+  // Kirim perintah jepret ke perangkat dalam mode Remote (workspace ini).
+  // Hanya satu perintah menunggu: perintah baru MENGGANTIKAN yang lama (anti penumpukan).
+  route('POST', '/api/shutter', async (c) => {
+    const a = await requireAuth(c);
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM shutter_commands WHERE account_id=?1').bind(a.id),
+      c.env.DB.prepare('INSERT INTO shutter_commands(id,account_id,created_at,expires_at) VALUES(?1,?2,?3,?4)')
+        .bind(uuid(), a.id, now(), now() + TTL),
+    ]);
+    return json({ ok: true });
+  }),
+
+  // Dipoll perangkat Remote. Sekali konsumsi: pembaca pertama yang mendapatkannya.
+  route('GET', '/api/shutter/pending', async (c) => {
+    const a = await requireAuth(c);
+    const row = await c.env.DB.prepare(
+      'SELECT id FROM shutter_commands WHERE account_id=?1 AND taken=0 AND expires_at>?2 ORDER BY created_at DESC LIMIT 1',
+    ).bind(a.id, now()).first<{ id: string }>();
+    if (!row) return json({ pending: false });
+    const r = await c.env.DB.prepare('UPDATE shutter_commands SET taken=1 WHERE id=?1 AND taken=0').bind(row.id).run();
+    return json({ pending: r.meta.changes > 0 });
+  }),
+];

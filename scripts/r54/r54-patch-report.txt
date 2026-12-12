@@ -1,0 +1,75 @@
+== R54 PATCHER — live view sisi HP (mode siar) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 6 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 29 berkas ==
+[OK] GUARD lolos (29 berkas basis utuh)
+
+== GERBANG 2b: precheck tiga-keadaan ==
+  src/lib/livecast.ts -> HILANG -> pasang baru
+  tests/livecast.test.ts -> HILANG -> pasang baru
+  src/lib/api.ts -> BASIS v2.51 (eb72fb0ae71e411b) -> backup .r54 lalu timpa
+  src/screens/CameraScreen.tsx -> BASIS v2.51 (3e83b8fd561b0a98) -> backup .r54 lalu timpa
+  src/lib/settings.ts -> BASIS v2.51 (2252056af601f7f4) -> backup .r54 lalu timpa
+  tests/compression.test.ts -> BASIS v2.51 (4999b6ccda919e05) -> backup .r54 lalu timpa
+
+Jeda 3 detik (R54_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [PASANG] src/lib/livecast.ts (14667B, sha16 33aefabbcb62b20f) — BARU — WebRTC answerer + fallback snapshot + tangga kualitas + wake lock
+  [PASANG] tests/livecast.test.ts (3363B, sha16 620255007516d058) — BARU — uji helper murni (clampRateMs/shouldStepDown/LADDER/castLabel)
+  [BACKUP] src/lib/api.ts -> .r54 (keep-first)
+  [PASANG] src/lib/api.ts (8592B, sha16 643409866987c4fb) — MODIF — +6 endpoint live & precap; shutterPending bawa id+form R53
+  [BACKUP] src/screens/CameraScreen.tsx -> .r54 (keep-first)
+  [PASANG] src/screens/CameraScreen.tsx (52962B, sha16 271bb44f3b2fd0e3) — MODIF — integrasi mode siar: LiveCast, pill status, form remote, precap
+  [BACKUP] src/lib/settings.ts -> .r54 (keep-first)
+  [PASANG] src/lib/settings.ts (11468B, sha16 5aa1da42dacc707c) — MODIF — APP_VERSION 2.51 -> 2.52
+  [BACKUP] tests/compression.test.ts -> .r54 (keep-first)
+  [PASANG] tests/compression.test.ts (2634B, sha16 53d61046d7710511) — MODIF — perbaikan test usang sejak R40 (videoBps -> profil video A/B/C)
+
+== LANGKAH 4: vitest (112 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (112 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-CmIvywm7.js (bundel baru) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+[OK] asap 6 titik lolos
+
+== RINGKASAN R54 ==
+Terpasang : 6 file
+Skip      : 0 file (sudah versi R54)
+STATUS: STATUS: SUKSES — R54 klien terpasang & terdeploy.
+
+Uji manual R54 (yang bisa TANPA Ruang Kendali):
+  1. HP: layar kamera -> tombol Radio (mode Remote) AKTIF -> pill "REMOTE AKTIF";
+     layar HP tak mati saat idle (wake lock siar).
+  2. Laptop (browser desktop, workspace SAMA): layar kamera punya tombol
+     "Jepret Remote" (kanan-bawah) -> HP memotret + getar; precap terkirim
+     (bukti: jalankan ulang e2e R53 — uji precap tetap hijau).
+  3. HP matikan mode Remote -> sesi live bersih (e2e T19/T20 hijau = bukti bye).
+  4. Jalur lama tetap utuh: jepret tanpa form = preset HP tak tersentuh (T17b).
+  5. Uji PENUH siaran (pill "SIAR P2P"/"SIAR SNAPSHOT", form anak, thumbnail)
+     menunggu R55 — Ruang Kendali laptop (tile CCTV + form + tombol JEPRET).
+     (Pengetesan dini WebRTC bisa lewat potongan konsol di BLOK-R54.)
+
+Catatan: bila butuh sisi laptop penuh, itu R55 (menyusul).
+
+Selesai: 2026-10-28T03:17:32.438Z (exit 0)

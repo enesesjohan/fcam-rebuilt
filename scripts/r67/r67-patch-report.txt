@@ -1,0 +1,96 @@
+== R67 PATCHER — mode lanskap ringkas (lanskap sentuh hanya untuk memotret) ==
+Root: /opt/fcam-rebuilt
+
+== GERBANG 0: sanitas root ==
+[OK] root adalah pohon sekolah-lens-v2
+
+== GERBANG 1: integritas payload (side file) ==
+[OK] 9 side file utuh (hash & ukuran cocok)
+
+== GERBANG 2a: GUARD 41 berkas ==
+[OK] GUARD lolos (41 berkas basis utuh — worker + klien tak tersentuh R67)
+
+== deteksi state pohon ==
+  settings.ts sha16 e72397c5299e53ad -> v2.64 pasca-R66 (perapian lanskap kamera)
+
+== GERBANG 2b: precheck per berkas (terima basis v2.62 / v2.63 / v2.64) ==
+  src/lib/orient.ts -> BASIS basis (da7099c88c31e48e) -> backup .r67 lalu timpa
+  tests/orient.test.ts -> BASIS basis (d317669797590681) -> backup .r67 lalu timpa
+  src/App.tsx -> BASIS basis (c33ff8940f287bd9) -> backup .r67 lalu timpa
+  src/screens/CameraScreen.tsx -> BASIS basis (e3c902af24f36545) -> backup .r67 lalu timpa
+  src/screens/GalleryScreen.tsx -> BASIS R65/R66 (ddbc18f96c948681) -> backup .r67 lalu timpa
+  src/components/BottomNav.tsx -> BASIS R65/R66 (93a6380e4c26fdc3) -> backup .r67 lalu timpa
+  src/components/Sidebar.tsx -> BASIS R65/R66 (5973027ac0b28275) -> backup .r67 lalu timpa
+  src/styles/app.css -> BASIS R65/R66 (d3adafba061e2576) -> backup .r67 lalu timpa
+  src/lib/settings.ts -> BASIS v2.64 (e72397c5299e53ad) -> backup .r67 lalu timpa
+
+Jeda 3 detik (R67_ASAP=1 untuk tanpa jeda)...
+
+== LANGKAH 3: pasang ==
+  [BACKUP] src/lib/orient.ts -> .r67 (keep-first)
+  [PASANG] src/lib/orient.ts (2609B, sha16 87f8d2f6f1096d11) — MODIF — TOUCH_LANDSCAPE_QUERY + touchLandscapeActive + useTouchLandscape (pengganti API R65; kini satu aturan untuk SEMUA layar, bukan galeri saja)
+  [BACKUP] tests/orient.test.ts -> .r67 (keep-first)
+  [PASANG] tests/orient.test.ts (1837B, sha16 f51d976be7b634c8) — MODIF — 8 uji baru untuk touchLandscapeActive + TOUCH_LANDSCAPE_QUERY (pengganti uji R65)
+  [BACKUP] src/App.tsx -> .r67 (keep-first)
+  [PASANG] src/App.tsx (16585B, sha16 80c6954c72263608) — MODIF — gerbang lanskap: layar non-kamera diganti kartu LandLockCard (Putar HP ke posisi tegak + tombol Buka Kamera); Sidebar & BottomNav disembunyikan saat lanskap sentuh
+  [BACKUP] src/screens/CameraScreen.tsx -> .r67 (keep-first)
+  [PASANG] src/screens/CameraScreen.tsx (58830B, sha16 18804ae4cc066436) — MODIF — mode lanskap ringkas: hanya rana + Foto/Video + grid + lampu + tombol info (dialog penjelas); bar atas/PRO/histogram/banner/bilah info disembunyikan; potret tak berubah
+  [BACKUP] src/screens/GalleryScreen.tsx -> .r67 (keep-first)
+  [PASANG] src/screens/GalleryScreen.tsx (187975B, sha16 1d8f60de814a71d0) — PULIHKAN ke basis pra-R65 — kartu kunci .glock di dalam galeri dicabut (kini digerakkan di App.tsx untuk semua layar sekaligus)
+  [BACKUP] src/components/BottomNav.tsx -> .r67 (keep-first)
+  [PASANG] src/components/BottomNav.tsx (7148B, sha16 e1c6fe92ca8848b2) — PULIHKAN ke basis pra-R65 — lencana gembok Galeri dicabut (nav disembunyikan sepenuhnya saat lanskap sentuh)
+  [BACKUP] src/components/Sidebar.tsx -> .r67 (keep-first)
+  [PASANG] src/components/Sidebar.tsx (2650B, sha16 94888de0a69c7eb8) — PULIHKAN ke basis pra-R65 — lencana gembok Galeri di sidebar dicabut
+  [BACKUP] src/styles/app.css -> .r67 (keep-first)
+  [PASANG] src/styles/app.css (83577B, sha16 88c0cc8fabb9c498) — MODIF — basis v2.62 + blok R67 di akhir (.cam-land kontrol ringkas + kartu .landlock); blok R65 (.glock/.bnav-lock/.snav-lock) & R66 (perapian lanskap) tak dibawa
+  [BACKUP] src/lib/settings.ts -> .r67 (keep-first)
+  [PASANG] src/lib/settings.ts (14060B, sha16 76d2ab2b03878e19) — MODIF — APP_VERSION 2.62/2.63/2.64 -> 2.65 (R67 mode lanskap ringkas)
+
+== LANGKAH 4: vitest (300 uji, dir tests/) ==
+$ npx vitest run --dir tests
+[OK] LANGKAH 4: vitest (300 uji, dir tests/) sukses
+
+== LANGKAH 5: npm run build ==
+$ npm run build
+[OK] LANGKAH 5: npm run build sukses
+
+== LANGKAH 6: deploy (wrangler deploy) ==
+$ npx wrangler deploy
+[OK] LANGKAH 6: deploy (wrangler deploy) sukses
+
+== LANGKAH 7: asap produksi ==
+Base: https://sekolah-lens-v2.lazismualfurqonlampung.workers.dev
+  [OK] GET / halaman (status 200)
+  [OK] GET /assets/main-DtU8sxsY.js (bundel baru) (status 200)
+  [OK] GET /api/system/status (status 200)
+  [OK] POST /api/uploads/reserve tanpa sesi (401/403) (status 401)
+  [OK] GET /api/live/signal tanpa sesi (401) — regresi R53 (status 401)
+  [OK] GET /api/shutter/precap tanpa sesi (401) — regresi R55 (status 401)
+  [OK] GET /admin halaman (200) — regresi R64 (status 200)
+[OK] asap 8 titik lolos
+
+== RINGKASAN R67 ==
+Terpasang : 6 file
+Dipulihkan: 3 file (kembali ke basis pra-R65: GalleryScreen/BottomNav/Sidebar)
+Skip      : 0 file (sudah versi R67)
+STATUS: SUKSES — R67 klien terpasang & terdeploy.
+
+Uji manual R67 (HP — pakai perangkat yang tampilannya tadi berantakan):
+  1. Buka layar KAMERA, putar HP ke MENDATAR: yang tampil HANYA bidangan
+     + pil FOTO/VIDEO di atas + pil alat kecil (lampu/grid/info) kiri-bawah
+     + tombol rana besar kanan-bawah. Tidak ada lagi kolom PRO/histogram/
+     banner yang bertumpuk.
+  2. Ketuk tombol info (i): muncul dialog "Mode lanskap ringkas" — foto
+     tetap tersimpan; galeri/pengaturan/daftar menunggu posisi tegak.
+  3. Jepret foto / rekam video singkat: hasil tetap tersimpan normal.
+  4. Sementara di galeri (tegak), putar HP mendatar: muncul kartu "Putar
+     HP ke posisi tegak" + tombol Buka Kamera. Putar balik: galeri kembali
+     di posisi yang sama (folder/scroll tidak hilang).
+  5. Tegak kembali: layar kamera & semua menu TIDAK berubah dari biasanya.
+  6. PC/laptop: semua layar (termasuk Ruang Kendali & dual pane galeri)
+     tetap seperti sediakala — R67 hanya untuk perangkat sentuh mendatar.
+
+Rollback: pulihkan .r67 (cp file.r67 file) untuk 9 berkas di atas, lalu
+npm run build && npx wrangler deploy.
+
+Selesai: 2026-10-30T08:40:52.840Z (exit 0)

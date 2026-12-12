@@ -1,0 +1,84 @@
+== R22 BLOK 1: folder galeri - sisi worker ==
+== gerbang worker R21 (ping r17.3) ==
+worker R21 OK (r17.3)
+== kondisi berkas worker (info sha; pemeriksaan ketat oleh patcher) ==
+worker/src/index.ts : ac6abc201b52a6c2accd3cad6a381acdcac1f1d18e4e888529c9e6471340fa24
+worker/src/sync.ts : e448a33182fbea70df9fab4d26d1820e8525345da1155ba8b97564db1ff9c1d1
+worker/src/data.ts : c449c8363df5ce845c4435a4fb84f6b922a0007521876ab9dd211bc904c186cf
+worker/src/folders.ts belum ada (normal sebelum R22)
+isi worker/migrations: 0001_init.sql 0002_admin.sql 0003_projects.sql 0004_shutter.sql 0005_branding.sql 0006_compression.sql 0007_r17_share_albums.sql 0008_photos_kind_audio.sql 
+== unduh payload (3 berkas R22 terkompres) ==
+coba mirror: https://paste.rs/U74FA
+unduh OK dari: https://paste.rs/U74FA
+== gerbang sha payload ==
+sha payload: cf1d0a52eac184d99f79ad2ce2285b920d2f94a7cc6dd33c43991e0b21494ed5
+sha payload OK
+== ekstrak + gerbang isi ==
+payload scripts/r22/r22_patch.mjs: sha OK
+payload scripts/r22/folders-r22.ts: sha OK
+payload scripts/r22/r22-folders-create.sql: sha OK
+== pasang 3 side file ke scripts/r22/ (payload = sumber kebenaran) ==
+pasang: scripts/r22/r22_patch.mjs OK
+OK: scripts/r22/folders-r22.ts sudah benar - lewati
+OK: scripts/r22/r22-folders-create.sql sudah benar - lewati
+== jalankan patcher R22 (D1 -> berkas -> build -> deploy -> asap) ==
+========================================================================
+R22 PATCHER — Folder galeri (sisi worker)
+========================================================================
+  ROOT          : /opt/fcam-rebuilt
+  side folders  : fa1c3a31
+  side sql      : b63a38ce
+========================================================================
+[1] GERBANG PRA-STATE
+  worker/src/index.ts : basis
+  worker/src/sync.ts : basis
+  worker/src/data.ts : basis
+  worker/src/folders.ts : basis
+Pra-state LOLOS (basis / basis / basis / folders basis)
+========================================================================
+[2] D1 — folder galeri (tabel + kolom + indeks)
+  D1: sekolah-lens-v2
+  photos punya kind      : true (basis R20/R21)
+  photos punya folder_id : false
+  tabel folders          : false
+  indeks idx_photos_folder : false
+  D1 buat tabel folders ...
+  D1 buat tabel folders OK
+  D1 tambah kolom photos.folder_id ...
+  D1 tambah kolom photos.folder_id OK
+  D1 buat indeks idx_photos_folder ...
+  D1 buat indeks idx_photos_folder OK
+D1 folder galeri OK (tabel folders + photos.folder_id + indeks)
+========================================================================
+[3] PATCH
+  worker/src/folders.ts -> R22  (cadangan .r22bak, hash pasca fa1c3a31)
+  worker/src/index.ts -> R22  (cadangan .r22bak, hash pasca 2d53bc25)
+  worker/src/sync.ts -> R22  (cadangan .r22bak, hash pasca 7ab5dc86)
+  worker/src/data.ts -> R22  (cadangan .r22bak, hash pasca 45f07f66)
+  berubah run ini: worker/src/folders.ts, worker/src/index.ts, worker/src/sync.ts, worker/src/data.ts
+========================================================================
+[4] BUILD
+  npm run build OK (log r22-build.log)
+========================================================================
+[5] DEPLOY
+  npx wrangler deploy OK (log r22-deploy.log)
+========================================================================
+[6] UJI ASAP
+  BASE: https://focas.alfurqon.or.id
+  GET  /                          -> 200  OK
+  GET  /api/share/ping            -> OK (r17.3)
+  POST /api/uploads/reserve        -> 403  OK (terlindungi)
+  GET  /api/folders               -> 401  OK (rute folder hidup + terlindungi)
+  POST /api/folders/move-photos   -> 403  OK (terlindungi)
+========================================================================
+[7] VERDICT
+  hash folders.ts : fa1c3a3114a2fd3669ac30714389e6efbc14c5b304d765b3fa10766b96502c77
+  pra-state : basis / basis / basis / folders basis
+  asap      : semua OK
+VERDICT: SUKSES — R22 WORKER TERPASANG & TERDEPLOY
+Lanjut: blok 2 klien R22 (galeri folder: view Folder + breadcrumb + kepadatan grid).
+Laporan: /opt/fcam-rebuilt/scripts/r22/r22-patch-report.txt
+patcher exit: 0
+VERDICT BLOK 1: SELESAI - worker R22 (D1 folder + API + sinkronisasi) terpasang & terdeploy.
+Kirim ke saya: r22-blok1-report.txt dan r22-patch-report.txt.
+AKHIR BLOK-R22-1 - blok utuh sampai baris terakhir
